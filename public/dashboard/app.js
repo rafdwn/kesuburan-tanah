@@ -1,0 +1,546 @@
+(function () {
+  "use strict";
+
+  // Konfigurasi
+  var TOKEN_KEY = "soilcloud_token";
+  var LOGIN_URL = "/api/login";
+  var SOIL_URL = "/api/soil";
+  var REFRESH_MS = 30000;
+  var ONLINE_WINDOW_MS = 2 * 60 * 1000;
+  var CHART_POINTS = 40;
+
+  var CARD_PARAMS = [
+    { key: "nitrogen", decimals: 0 },
+    { key: "phosphorus", decimals: 0 },
+    { key: "potassium", decimals: 0 },
+    { key: "ph", decimals: 1 },
+    { key: "temperature", decimals: 1 },
+    { key: "moisture", decimals: 1 },
+    { key: "ec", decimals: 2 }
+  ];
+
+  var SERIES = [
+    { field: "nitrogen", label: "Nitrogen (N)", color: "#2F7D4A" },
+    { field: "phosphorus", label: "Phosphorus (P)", color: "#C77D0A" },
+    { field: "potassium", label: "Potassium (K)", color: "#2A6F97" }
+  ];
+
+  var GRID_COLOR = "#E3E9E5";
+  var TICK_COLOR = "#5E6B63";
+
+  var els = {
+    // login
+    loginOverlay: document.getElementById("loginOverlay"),
+    loginForm: document.getElementById("loginForm"),
+    loginBtn: document.getElementById("loginBtn"),
+    loginError: document.getElementById("loginError"),
+    loginUsername: document.getElementById("loginUsername"),
+    loginPassword: document.getElementById("loginPassword"),
+    // dashboard
+    dashboard: document.getElementById("dashboard"),
+    logoutBtn: document.getElementById("logoutBtn"),
+    statusPill: document.getElementById("statusPill"),
+    statusText: document.getElementById("statusText"),
+    lastUpdate: document.getElementById("lastUpdate"),
+    refreshBtn: document.getElementById("refreshBtn"),
+    retryBtn: document.getElementById("retryBtn"),
+    errorAlert: document.getElementById("errorAlert"),
+    sensorCards: document.getElementById("sensorCards"),
+    chartNote: document.getElementById("chartNote"),
+    historyBody: document.getElementById("historyBody"),
+    historyNote: document.getElementById("historyNote"),
+    fertilityBox: document.getElementById("fertilityBox"),
+    fertilityValue: document.getElementById("fertilityValue"),
+    recText: document.getElementById("recText"),
+    canvas: document.getElementById("nutrientChart")
+  };
+
+  var chart = null;
+  var hasRendered = false;
+  var isFetching = false;
+  var prevValues = {};
+
+  // ===== AUTH =====
+  function getToken() { return localStorage.getItem(TOKEN_KEY); }
+  function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+  function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+
+  function showLogin() {
+    els.dashboard.hidden = true;
+    els.loginOverlay.hidden = false;
+    els.loginError.hidden = true;
+    els.loginUsername.focus();
+  }
+
+  function showDashboard() {
+    els.loginOverlay.hidden = true;
+    els.dashboard.hidden = false;
+    // Ukuran layout baru valid setelah unhide — hitung ulang header & tab aktif.
+    syncHeaderHeight();
+    updateActive();
+  }
+
+  function handleLogout() {
+    clearToken();
+    hasRendered = false;
+    destroyChart();
+    showLogin();
+  }
+
+  function showLoginError(message) {
+    els.loginError.textContent = message;
+    els.loginError.hidden = false;
+  }
+
+  function handleLogin(event) {
+    event.preventDefault();
+    var username = els.loginUsername.value.trim();
+    var password = els.loginPassword.value;
+
+    if (!username || !password) {
+      showLoginError("Username dan password wajib diisi.");
+      return;
+    }
+
+    els.loginBtn.disabled = true;
+    els.loginBtn.textContent = "Memproses...";
+
+    fetch(LOGIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ username: username, password: password })
+    })
+      .then(function (res) {
+        return readJson(res, function (payload, status) {
+          return (payload && payload.message) || "Login gagal (HTTP " + status + ")";
+        });
+      })
+      .then(function (payload) {
+        if (!payload || payload.success !== true || !payload.token) {
+          throw new Error(payload && payload.message ? payload.message : "Respons login tidak dikenal");
+        }
+        return payload;
+      })
+      .then(function (payload) {
+        setToken(payload.token);
+        showDashboard();
+        loadData();
+      })
+      .catch(function (error) {
+        showLoginError(error.message || "Login gagal. Coba lagi.");
+      })
+      .finally(function () {
+        els.loginBtn.disabled = false;
+        els.loginBtn.textContent = "Masuk";
+        els.loginPassword.value = "";
+      });
+  }
+
+  // ===== UTIL =====
+  function parseTimestamp(value) {
+    if (value === null || value === undefined || value === "") return null;
+    if (typeof value === "number") return new Date(value < 1e12 ? value * 1000 : value);
+    var date = new Date(value);
+    return isNaN(date.getTime()) ? null : date;
+  }
+
+  // Jam memakai pemisah ":" — locale id-ID memakai "." untuk waktu.
+  function pad2(n) { return String(n).padStart(2, "0"); }
+
+  function formatClock(date) {
+    if (!date) return "-";
+    return pad2(date.getHours()) + ":" + pad2(date.getMinutes()) + ":" + pad2(date.getSeconds());
+  }
+
+  function formatDateTime(date) {
+    if (!date) return "-";
+    return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) + ", " + formatClock(date);
+  }
+
+  function formatStamp(date) {
+    if (!date) return "-";
+    return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }) + " " + formatClock(date);
+  }
+
+  function formatValue(value, decimals) {
+    var number = Number(value);
+    if (!isFinite(number)) return "--";
+    return String(parseFloat(number.toFixed(decimals)));
+  }
+
+  function levelFromClassification(value) {
+    var text = String(value || "").toLowerCase();
+    if (text.indexOf("tinggi") !== -1 || text.indexOf("high") !== -1) return "high";
+    if (text.indexOf("rendah") !== -1 || text.indexOf("low") !== -1) return "low";
+    if (text.indexOf("sedang") !== -1 || text.indexOf("medium") !== -1) return "mid";
+    return "idle";
+  }
+
+  // ===== RENDER =====
+  function setError(visible) { els.errorAlert.hidden = !visible; }
+
+  // Tampilkan/sembunyikan satu note ("Memuat...", "Gagal...", empty-state).
+  function setNote(noteEl, message) {
+    noteEl.hidden = !message;
+    noteEl.textContent = message || "";
+  }
+
+  // Header tingginya dinamis; bar tab sticky menempel pakai --header-h.
+  function syncHeaderHeight() {
+    var topbar = document.querySelector(".topbar");
+    if (topbar) {
+      document.documentElement.style.setProperty("--header-h", topbar.offsetHeight + "px");
+    }
+  }
+
+  // Scroll-spy: tab nav mengikuti bagian yang sedang terlihat.
+  // Zona utama: ringkasan, monitoring (section split), riwayat.
+  // - Desktop (panel berdampingan): dalam zona monitoring, tab aktif = klik terakhir
+  //   (Monitoring/Rekomendasi), kembali ke default saat pindah zona.
+  // - Mobile (panel menumpuk): tab mengikuti panel yang sedang terlihat.
+  var spyIds = ["ringkasan", "monitoring", "riwayat"];
+  var navLinks = {};
+  var preferredTab = null; // pilihan klik user di dalam zona monitoring
+  var lastZone = null;
+
+  function setActiveTab(id) {
+    Object.keys(navLinks).forEach(function (key) {
+      var active = key === id;
+      navLinks[key].classList.toggle("is-active", active);
+      if (active) {
+        navLinks[key].setAttribute("aria-current", "true");
+      } else {
+        navLinks[key].removeAttribute("aria-current");
+      }
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".tabs a"), function (link) {
+    var id = link.getAttribute("href").slice(1);
+    navLinks[id] = link;
+    link.addEventListener("click", function (event) {
+      // Scroll manual — URL tidak berubah jadi "#bagian".
+      event.preventDefault();
+      var section = document.getElementById(id);
+      if (section) {
+        section.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (id === "monitoring" || id === "rekomendasi") {
+        preferredTab = id;
+        setActiveTab(id);
+      }
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    });
+  });
+
+  function updateActive() {
+    var topbar = document.querySelector(".topbar");
+    var nav = document.querySelector(".tabs");
+    var offset = (topbar ? topbar.offsetHeight : 0) + (nav ? nav.offsetHeight : 0) + 16;
+    var atBottom =
+      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+
+    var zone = spyIds[0];
+    if (atBottom) {
+      zone = spyIds[spyIds.length - 1];
+    } else {
+      spyIds.forEach(function (id) {
+        var section = document.getElementById(id);
+        if (section && section.getBoundingClientRect().top <= offset) {
+          zone = id;
+        }
+      });
+    }
+
+    // Keluar dari zona monitoring → reset preferensi klik.
+    if (zone !== lastZone) {
+      if (lastZone === "monitoring" && zone !== "monitoring") {
+        preferredTab = null;
+      }
+      lastZone = zone;
+    }
+
+    var activeId = zone;
+    if (zone === "monitoring") {
+      var chart = document.querySelector(".chart-panel");
+      var rec = document.getElementById("rekomendasi");
+      if (chart && rec) {
+        var chartRect = chart.getBoundingClientRect();
+        var recRect = rec.getBoundingClientRect();
+        var stacked = recRect.top >= chartRect.bottom - 4; // mobile: panel menumpuk
+        if (stacked) {
+          activeId = recRect.top <= offset ? "rekomendasi" : "monitoring";
+        } else if (preferredTab) {
+          activeId = preferredTab;
+        }
+      } else if (preferredTab) {
+        activeId = preferredTab;
+      }
+    }
+
+    setActiveTab(activeId);
+  }
+
+  function setLoading(active) {
+    els.refreshBtn.disabled = active;
+    els.refreshBtn.classList.toggle("is-loading", active);
+    els.sensorCards.classList.toggle("is-loading", active && !hasRendered);
+
+    if (active && !hasRendered) {
+      setChartNote("Memuat data...");
+      setNote(els.historyNote, "Memuat data...");
+    }
+  }
+
+  function setChartNote(message) {
+    if (message) { els.chartNote.textContent = message; els.chartNote.hidden = false; }
+    else { els.chartNote.hidden = true; }
+  }
+
+  function setCardValue(key, text) {
+    var valueEl = document.getElementById("val-" + key);
+    if (!valueEl) return;
+    var previous = prevValues[key];
+    valueEl.textContent = text;
+    if (previous !== undefined && previous !== text && text !== "--") {
+      valueEl.classList.remove("flash");
+      void valueEl.offsetWidth;
+      valueEl.classList.add("flash");
+    }
+    prevValues[key] = text;
+  }
+
+  function renderStatus(latest) {
+    var pill = els.statusPill;
+    var text = els.statusText;
+    var last = els.lastUpdate;
+    if (!latest) {
+      pill.dataset.state = "idle";
+      text.textContent = "Menunggu data";
+      last.textContent = "-";
+      return;
+    }
+    var date = parseTimestamp(latest.timestamp);
+    var age = date ? Date.now() - date.getTime() : Infinity;
+    var online = age >= 0 && age <= ONLINE_WINDOW_MS;
+    pill.dataset.state = online ? "online" : "offline";
+    text.textContent = online ? "Online" : "Offline";
+    last.textContent = formatDateTime(date);
+  }
+
+  // Satu kartu sensor: nilai + meta ("Diperbarui ...") dari data terbaru.
+  function updateCard(key, decimals, latest) {
+    setCardValue(key, latest ? formatValue(latest[key], decimals) : "--");
+    var metaEl = document.getElementById("meta-" + key);
+    if (!metaEl) return;
+    metaEl.textContent = latest
+      ? "Diperbarui " + formatClock(parseTimestamp(latest.timestamp))
+      : "Belum ada data pengukuran.";
+  }
+
+  // Kartu tingkat kesuburan: level berwarna mengikuti classification.
+  function updateFertilityCard(latest) {
+    var classification = latest ? latest.classification || "Tidak diketahui" : null;
+    setCardValue("fertility", classification || "--");
+    var valueEl = document.getElementById("val-fertility");
+    if (valueEl) valueEl.dataset.level = classification ? levelFromClassification(classification) : "idle";
+    var metaEl = document.getElementById("meta-fertility");
+    if (!metaEl) return;
+    metaEl.textContent = latest
+      ? "Diperbarui " + formatClock(parseTimestamp(latest.timestamp))
+      : "Belum ada data pengukuran.";
+  }
+
+  function renderCards(latest) {
+    CARD_PARAMS.forEach(function (param) {
+      updateCard(param.key, param.decimals, latest);
+    });
+    updateFertilityCard(latest);
+  }
+
+  function renderFertility(latest) {
+    if (!els.fertilityBox || !els.fertilityValue || !els.recText) return;
+    if (!latest) {
+      els.fertilityBox.dataset.level = "idle";
+      els.fertilityValue.textContent = "--";
+      els.recText.textContent = "Menunggu data pengukuran.";
+      return;
+    }
+    var classification = latest.classification || "Tidak diketahui";
+    els.fertilityBox.dataset.level = levelFromClassification(classification);
+    els.fertilityValue.textContent = classification;
+    els.recText.textContent = latest.recommendation ? String(latest.recommendation) : "Belum ada rekomendasi dari perangkat.";
+  }
+
+  function renderChart(rows) {
+    var points = rows.slice().reverse().slice(-CHART_POINTS);
+    if (!points.length) { destroyChart(); setChartNote("Belum ada data pengukuran."); return; }
+    if (typeof window.Chart === "undefined") { setChartNote("Grafik tidak dapat dimuat. Chart.js tidak tersedia."); return; }
+    setChartNote(null);
+
+    var labels = points.map(function (row) { return formatClock(parseTimestamp(row.timestamp)); });
+    var datasets = SERIES.map(function (series) {
+      return {
+        label: series.label,
+        data: points.map(function (row) { var n = Number(row[series.field]); return isFinite(n) ? n : null; }),
+        borderColor: series.color,
+        backgroundColor: series.color,
+        borderWidth: 2,
+        pointRadius: 2,
+        pointHoverRadius: 5,
+        tension: 0.3,
+        spanGaps: true
+      };
+    });
+
+    if (chart) { chart.data.labels = labels; chart.data.datasets = datasets; chart.update(); return; }
+
+    chart = new window.Chart(els.canvas.getContext("2d"), {
+      type: "line",
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "bottom", labels: { color: TICK_COLOR, usePointStyle: true, pointStyle: "line", boxHeight: 2 } },
+          tooltip: { mode: "index", intersect: false }
+        },
+        scales: {
+          x: { title: { display: true, text: "Waktu", color: TICK_COLOR }, grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+          y: { title: { display: true, text: "Nilai", color: TICK_COLOR }, grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR }, beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  function destroyChart() { if (chart) { chart.destroy(); chart = null; } }
+
+  function renderHistory(rows) {
+    var body = els.historyBody;
+    var note = els.historyNote;
+    body.innerHTML = "";
+    if (!rows.length) {
+      setNote(note, "Belum terdapat riwayat pengukuran.");
+      return;
+    }
+    note.hidden = true;
+    var fragment = document.createDocumentFragment();
+    rows.forEach(function (row) {
+      var tr = document.createElement("tr");
+      var cells = [
+        { text: formatStamp(parseTimestamp(row.timestamp)) },
+        { text: formatValue(row.ph, 1) },
+        { text: formatValue(row.temperature, 1) },
+        { text: formatValue(row.moisture, 1) },
+        { text: formatValue(row.nitrogen, 0) },
+        { text: formatValue(row.phosphorus, 0) },
+        { text: formatValue(row.potassium, 0) },
+        { text: formatValue(row.ec, 2) }
+      ];
+      cells.forEach(function (cell) {
+        var td = document.createElement("td");
+        td.textContent = cell.text;
+        tr.appendChild(td);
+      });
+      var classification = row.classification || "-";
+      var levelTd = document.createElement("td");
+      levelTd.textContent = classification;
+      levelTd.dataset.level = levelFromClassification(classification);
+      tr.appendChild(levelTd);
+      fragment.appendChild(tr);
+    });
+    body.appendChild(fragment);
+  }
+
+  function render(rows) {
+    var latest = rows.length ? rows[0] : null;
+    renderStatus(latest);
+    renderCards(latest);
+    renderFertility(latest);
+    renderChart(rows);
+    renderHistory(rows);
+    hasRendered = true;
+  }
+
+  // ===== DATA FETCH =====
+  // Baca body JSON; bila respons gagal, lempar Error dengan pesan yang
+  // diputuskan `onNotOk(payload, status)` — boleh memakai pesan dari server.
+  function readJson(response, onNotOk) {
+    return response.json().then(function (payload) {
+      if (!response.ok) throw new Error(onNotOk(payload, response.status));
+      return payload;
+    });
+  }
+
+  function loadData() {
+    var token = getToken();
+    if (!token) { showLogin(); return; }
+
+    if (isFetching) return;
+    isFetching = true;
+    setLoading(true);
+
+    fetch(SOIL_URL, {
+      headers: { Accept: "application/json", Authorization: "Bearer " + token }
+    })
+      .then(function (response) {
+        if (response.status === 401) {
+          clearToken();
+          showLogin();
+          throw new Error("Sesi berakhir. Silakan login kembali.");
+        }
+        return readJson(response, function (payload, status) {
+          return "HTTP " + status;
+        });
+      })
+      .then(function (payload) {
+        if (!payload || payload.success !== true || !Array.isArray(payload.data)) {
+          throw new Error("Format data tidak dikenal");
+        }
+        render(payload.data);
+        setError(false);
+      })
+      .catch(function (error) {
+        console.error("Gagal memuat data:", error);
+        setError(true);
+        if (!hasRendered) {
+          setChartNote("Gagal memuat data.");
+          setNote(els.historyNote, "Gagal memuat data.");
+        }
+      })
+      .finally(function () {
+        isFetching = false;
+        setLoading(false);
+      });
+  }
+
+  // ===== INIT =====
+  els.loginForm.addEventListener("submit", handleLogin);
+  els.logoutBtn.addEventListener("click", handleLogout);
+  els.retryBtn.addEventListener("click", loadData);
+  els.refreshBtn.addEventListener("click", loadData);
+
+  window.addEventListener("scroll", updateActive, { passive: true });
+
+  window.addEventListener("resize", function () {
+    syncHeaderHeight();
+    updateActive();
+  });
+
+  if (getToken()) {
+    showDashboard();
+    loadData();
+    setInterval(loadData, REFRESH_MS);
+  } else {
+    showLogin();
+    syncHeaderHeight();
+  }
+
+  // Bersihkan hash sisa dari URL lama (tanpa mengubah posisi scroll).
+  if (window.location.hash && window.history && window.history.replaceState) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+})();
