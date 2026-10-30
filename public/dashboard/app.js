@@ -51,7 +51,8 @@
     fertilityBox: document.getElementById("fertilityBox"),
     fertilityValue: document.getElementById("fertilityValue"),
     recText: document.getElementById("recText"),
-    canvas: document.getElementById("nutrientChart")
+    canvas: document.getElementById("nutrientChart"),
+    historyLimit: document.getElementById("historyLimit")
   };
 
   var chart = null;
@@ -480,7 +481,8 @@
     isFetching = true;
     setLoading(true);
 
-    fetch(SOIL_URL, {
+    var limit = els.historyLimit ? els.historyLimit.value : "10";
+    fetch(SOIL_URL + "?limit=" + encodeURIComponent(limit), {
       headers: { Accept: "application/json", Authorization: "Bearer " + token }
     })
       .then(function (response) {
@@ -518,6 +520,7 @@
   els.loginForm.addEventListener("submit", handleLogin);
   els.logoutBtn.addEventListener("click", handleLogout);
   els.retryBtn.addEventListener("click", loadData);
+  els.historyLimit.addEventListener("change", loadData);
 
   window.addEventListener("scroll", updateActive, { passive: true });
 

@@ -149,9 +149,22 @@
       </section>
 
       <section class="panel history-panel" id="riwayat" aria-labelledby="riwayatTitle">
-        <div class="panel-head">
-          <h2 class="section-title" id="riwayatTitle">Riwayat Pengukuran</h2>
-          <p class="section-sub">Data historis terbaru, terurut dari yang paling baru.</p>
+        <div class="panel-head panel-head-split">
+          <div>
+            <h2 class="section-title" id="riwayatTitle">Riwayat Pengukuran</h2>
+            <p class="section-sub">Data historis terbaru, terurut dari yang paling baru.</p>
+          </div>
+          <label class="history-limit">
+            <span>Tampilkan</span>
+            <select id="historyLimit">
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+            <span>data</span>
+          </label>
         </div>
         <div class="table-wrap">
           <table>

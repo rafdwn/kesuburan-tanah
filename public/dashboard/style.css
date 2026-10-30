@@ -345,6 +345,39 @@ main {
   margin-bottom: 18px;
 }
 
+.panel-head-split {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.history-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted, #5E6B63);
+  white-space: nowrap;
+}
+
+.history-limit select {
+  padding: 4px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--border, #D8E0DA);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.history-limit select:focus {
+  outline: 2px solid var(--primary, #2F7D4A);
+  outline-offset: 1px;
+}
+
 .section-title {
   position: relative;
   font-size: 18px;
