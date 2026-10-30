@@ -71,6 +71,16 @@ const safeEqual = (a, b) => {
   return A.length === B.length && crypto.timingSafeEqual(A, B);
 };
 
+// Rate limit perangkat: mencegah banjir data bila kunci bocor.
+// ESP32 mengirim tiap 15-60 detik; 30 req/menit memberi margin cukup.
+const soilLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Terlalu banyak permintaan, coba lagi nanti" }
+});
+
 // --- login dashboard: bcrypt + JWT + rate limit ----------------------------
 // Bentuk respons ({ success, message, token }) sengaja tidak berubah agar
 // frontend tidak perlu ikut diubah. Aturan: DOCS/KEAMANAN.md bagian 3.2–3.3.
@@ -176,7 +186,7 @@ app.get("/", (req, res) => {
   res.json({ status: "ok", message: "API Kesuburan Tanah berjalan" });
 });
 
-app.post("/api/soil", authenticateApiKey, async (req, res) => {
+app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
   const body = req.body || {};
 
   // V2: semua field wajib ada. Nilai 0 tetap sah, jadi jangan pakai cek falsy.

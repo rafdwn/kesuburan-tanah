@@ -5,8 +5,8 @@
   var TOKEN_KEY = "soilcloud_token";
   var LOGIN_URL = "/api/login";
   var SOIL_URL = "/api/soil";
-  var REFRESH_MS = 30000;
-  var ONLINE_WINDOW_MS = 2 * 60 * 1000;
+  var REFRESH_MS = 5000;  // 5 detik
+  var ONLINE_WINDOW_MS = 5000;  // 5 detik — sama dengan interval polling
   var CHART_POINTS = 40;
 
   var CARD_PARAMS = [
@@ -42,7 +42,6 @@
     statusPill: document.getElementById("statusPill"),
     statusText: document.getElementById("statusText"),
     lastUpdate: document.getElementById("lastUpdate"),
-    refreshBtn: document.getElementById("refreshBtn"),
     retryBtn: document.getElementById("retryBtn"),
     errorAlert: document.getElementById("errorAlert"),
     sensorCards: document.getElementById("sensorCards"),
@@ -284,8 +283,6 @@
   }
 
   function setLoading(active) {
-    els.refreshBtn.disabled = active;
-    els.refreshBtn.classList.toggle("is-loading", active);
     els.sensorCards.classList.toggle("is-loading", active && !hasRendered);
 
     if (active && !hasRendered) {
@@ -521,7 +518,6 @@
   els.loginForm.addEventListener("submit", handleLogin);
   els.logoutBtn.addEventListener("click", handleLogout);
   els.retryBtn.addEventListener("click", loadData);
-  els.refreshBtn.addEventListener("click", loadData);
 
   window.addEventListener("scroll", updateActive, { passive: true });
 

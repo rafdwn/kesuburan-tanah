@@ -48,7 +48,7 @@ npm run dev            # atau: npm start
 
 - `public/dashboard/` berisi 3 file, tanpa bundler. Jangan tambah framework atau build step.
 - Token di `localStorage` key `soilcloud_token`; respons `401` → hapus token dan tampilkan login.
-- Polling 30 detik hanya dimulai saat halaman dimuat dengan token yang sudah ada. Login baru belum memulai interval (bug diketahui; reload untuk mengaktifkan). Jangan menganggapnya perilaku yang diinginkan.
+- Polling 5 detik; indikator online/offline sinkron dengan polling (5 detik). Hanya dimulai saat halaman dimuat dengan token yang sudah ada. Login baru belum memulai interval (bug diketahui; reload untuk mengaktifkan). Jangan menganggapnya perilaku yang diinginkan.
 - Navigasi tab memakai scroll manual + `history.replaceState`, tanpa hash. Jangan diubah menjadi anchor `#`.
 - Chart.js dari CDN; tanpa internet grafik menampilkan catatan fallback.
 

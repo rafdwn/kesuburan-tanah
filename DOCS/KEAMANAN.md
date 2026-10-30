@@ -2,7 +2,7 @@
 
 Dokumen ini melengkapi `RANGKUMAN.md`. Fokus: autentikasi, autorisasi, dan validasi data.
 
-Status: **sebagian diimplementasikan**. API key, validasi request, batas ukuran body, HTTPS lokal, bcrypt, JWT, dan rate limit login sudah ada di `server.js`. Yang belum: RLS di Supabase (langkah manual, lihat §4.3), rate limit `POST /api/soil`, dan log percobaan login. Bukti uji JWT: `DOCS/IMPLEMENTASI-JWT.md`. Semua nomor bagian mengacu ke `RANGKUMAN.md`.
+Status: **sebagian diimplementasikan**. API key, validasi request, batas ukuran body, HTTPS lokal, bcrypt, JWT, rate limit login, dan rate limit `POST /api/soil` sudah ada di `server.js`. Yang belum: RLS di Supabase (langkah manual, lihat §4.3), dan log percobaan login. Bukti uji JWT: `DOCS/IMPLEMENTASI-JWT.md`. Semua nomor bagian mengacu ke `RANGKUMAN.md`.
 
 ---
 
@@ -458,12 +458,12 @@ Catatan CSRF: pola Bearer di header memang bebas CSRF, dan itu salah satu keuntu
 | Pembocoran informasi | Menyadap lalu lintas | HTTPS | Terpasang |
 | Pembocoran informasi | Mencuri token dari browser | `localStorage` rentan XSS | **Celah (diterima)** |
 | Penghentian layanan | Menghabiskan CPU dengan hash | Batas panjang password di login | Terpasang |
-| Penghentian layanan | Membanjiri `POST /api/soil` | Belum ada rate limit | **Celah** |
+| Penghentian layanan | Membanjiri `POST /api/soil` | Rate limit 30 req/menit per IP | Terpasang |
 | Penghentian layanan | Mengirim body raksasa | `express.json({ limit: "8kb" })` | Terpasang |
 | Peningkatan hak | Naik dari pengguna ke server | Tidak ada jalur; browser tidak punya kunci server | Terpasang |
 | Peningkatan hak | Menembus RLS | Kunci publik dicabut izinnya (opsional) | Opsional (manual) |
 
-Celah yang perlu disebut jujur di laporan: tidak ada log login, token `localStorage`, dan `POST /api/soil` tanpa rate limit. RLS baru berlaku setelah SQL di §4.3 dijalankan di Supabase.
+Celah yang perlu disebut jujur di laporan: tidak ada log login, token `localStorage`, dan RLS belum dijalankan di Supabase.
 
 ---
 
@@ -476,7 +476,7 @@ Celah yang perlu disebut jujur di laporan: tidak ada log login, token `localStor
 | Satu peran | Semua pengguna melihat semua data | Kolom pemilik + aturan kepemilikan |
 | Satu `API_KEY` bersama | Satu perangkat bocor berarti semua perangkat bocor | Kunci per perangkat + tabel `devices` |
 | Tidak ada log | Kejadian tidak bisa ditelusuri | Tabel `login_attempts` |
-| `POST /api/soil` tanpa rate limit | Banjir data palsu bila kunci bocor | Rate limit per kunci atau per IP |
+| `POST /api/soil` tanpa rate limit | Banjir data palsu bila kunci bocor | ~~Rate limit per kunci atau per IP~~ **Terpasang: 30 req/menit per IP** |
 | Rentang sensor perkiraan | Bisa menolak data sah atau meloloskan yang aneh | Kalibrasi, lalu sesuaikan `RANGE` |
 
 Semua ini layak disebut di bab "keterbatasan" laporan. Menyebutkannya menunjukkan pemahaman, bukan kelemahan.

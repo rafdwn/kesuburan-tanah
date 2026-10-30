@@ -801,10 +801,6 @@ td[data-level="low"] {
     display: none;
   }
 
-  #refreshBtn {
-    padding: 0 12px;
-  }
-
   .tabs a {
     padding: 7px 10px;
     font-size: 12.5px;
