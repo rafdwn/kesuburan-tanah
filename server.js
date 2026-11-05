@@ -58,7 +58,7 @@ const RANGE = {
   nitrogen: [0, 1000],
   phosphorus: [0, 1000],
   potassium: [0, 1000],
-  ec: [0, 20]
+  ec: [0, 1000]
 };
 const TEXT_LIMITS = { classification: 32, recommendation: 300 };
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
