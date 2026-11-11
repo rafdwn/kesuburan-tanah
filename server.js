@@ -75,7 +75,7 @@ const safeEqual = (a, b) => {
 // ESP32 mengirim tiap 15-60 detik; 30 req/menit memberi margin cukup.
 const soilLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 30,
+  limit: 25,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: "Terlalu banyak permintaan, coba lagi nanti" }
