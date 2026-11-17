@@ -160,36 +160,53 @@ Untuk versi ini: masa berlaku 7 hari diterima, dengan catatan bahwa logout bukan
 
 ### 4.1 Matriks akses
 
-| Endpoint | Tanpa identitas | `x-api-key` salah | JWT salah / kedaluwarsa | Token sah |
-|---|---|---|---|---|
-| `GET /` | `200` | `200` | `200` | `200` |
-| `POST /api/login` | `400` / `401` | `400` / `401` | `400` / `401` | `400` / `401` |
-| `POST /api/soil` | `401` | `401` | `401` | **`401`** |
-| `GET /api/soil` | `401` | **`401`** | `401` | `200` |
+| Endpoint | Tanpa identitas | `x-api-key` salah | JWT salah / kedaluwarsa | Token petani | Token penyuluh |
+|---|---|---|---|---|---|
+| `GET /` | `200` | `200` | `200` | `200` | `200` |
+| `POST /api/login` | `400` / `401` | `400` / `401` | `400` / `401` | `400` / `401` | `400` / `401` |
+| `POST /api/soil` | `401` | `401` | `401` | **`401`** | **`401`** |
+| `GET /api/soil` | `401` | **`401`** | `401` | `200` (lahan aktif, 1 baris) | `200` (wajib `land_id`) |
+| `GET /api/lahan` | `401` | `401` | `401` | `200` | `200` |
+| `PUT /api/lahan/:id/aktif` | `401` | `401` | `401` | `200` | **`403`** |
 
-Perhatikan dua sel terakhir: kunci device **tidak** membuka jalur baca, dan token pengguna **tidak** membuka jalur tulis. Dua kunci tidak bisa saling menggantikan.
+Perhatikan dua sel terakhir pada baris `POST`/`GET`: kunci device **tidak** membuka jalur baca, dan token pengguna **tidak** membuka jalur tulis. Dua kunci tidak bisa saling menggantikan.
 
 `POST /api/login` tidak membaca identitas apa pun. Balasannya hanya bergantung pada isi body, jadi kolom "kunci salah" di situ tidak bermakna selain tetap `400`/`401`.
 
 ### 4.2 Peran pengguna
 
-Saat ini hanya **satu tingkat**: siapa pun yang berhasil login boleh membaca seluruh data. Belum ada peran admin, belum ada kepemilikan baris per pengguna.
+Ada dua role di kolom `user.role`:
 
-Konsekuensi yang perlu disadari: kalau nanti ada beberapa petani, petani A bisa membaca data petani B. Menambah peran berarti menambah kolom pemilik pada tabel data dan aturan kepemilikan, bukan sekadar menambah nilai di kolom `role`.
+| Role | Boleh membaca | Boleh mengubah lahan aktif |
+|---|---|---|
+| `petani` | Hanya lahan aktif, maksimal 1 baris: klasifikasi, rekomendasi, dan nilai sensor terbaru (tanpa `timestamp`) | Ya (`PUT /api/lahan/:id/aktif`) |
+| `penyuluh` | Lahan mana pun yang dipilih lewat `?land_id=`, data lengkap | Tidak (`403`) |
+
+Pembatasan dilakukan di server, bukan hanya di tampilan:
+
+- `GET /api/soil` menentukan lahan dari role di JWT, bukan dari parameter yang dikirim klien. Petani tidak bisa meminta lahan lain, dan `limit` dipaksa 1.
+- `PUT /api/lahan/:id/aktif` dilindungi `requireRole("petani")`.
+- JWT lama tanpa `role` yang sah ditolak `401 "Silakan login kembali"`.
+- Role tidak valid saat login ditolak `403 "Role akun tidak valid"`.
+
+Konsekuensi yang perlu disadari: tidak ada kepemilikan baris per pengguna. Semua akun melihat tiga lahan yang sama, dan siapa pun yang berrole `petani` dapat memindahkan tujuan penyimpanan alat. Ini sesuai desain satu alat yang dipakai bergantian, bukan isolasi data antar-petani. Kalau nanti ada beberapa petani dengan lahan masing-masing, perlu kolom pemilik dan aturan kepemilikan, bukan sekadar nilai `role`.
+
+Pergantian lahan aktif memakai RPC `set_lahan_aktif` (`scripts/migrasi-lahan.sql`) agar dua update berjalan dalam satu transaksi dan tidak ada dua lahan aktif bersamaan.
 
 ### 4.3 Autorisasi di database (RLS)
 
 ```sql
 alter table public.kesuburan_tanah enable row level security;
 alter table public."user" enable row level security;
+alter table public.lahan enable row level security;
 ```
 
-RLS aktif **tanpa policy**. Artinya:
+Target konfigurasi: RLS aktif **tanpa policy** pada ketiga tabel. Periksa statusnya di Supabase sebelum mengklaim sudah aktif. Artinya:
 
-| Kunci | Bisa baca `user` | Bisa baca `kesuburan_tanah` |
-|---|---|---|
-| Publishable key (bisa dipublikasikan) | Tidak | Tidak |
-| Secret key (hanya server) | Ya | Ya |
+| Kunci | Bisa baca `user` | Bisa baca `kesuburan_tanah` | Bisa baca `lahan` |
+|---|---|---|---|
+| Publishable key (bisa dipublikasikan) | Tidak | Tidak | Tidak |
+| Secret key (hanya server) | Ya | Ya | Ya |
 
 Cara kerjanya: tidak ada policy berarti tidak ada aturan yang mengizinkan, jadi permintaan dari kunci publik selalu kosong. Secret key punya peran khusus yang melewati RLS, dan kunci itu memang hanya ada di server.
 
@@ -203,6 +220,7 @@ Pengerasan tambahan (opsional, lapis kedua):
 ```sql
 revoke all on public."user" from anon, authenticated;
 revoke all on public.kesuburan_tanah from anon, authenticated;
+revoke all on public.lahan from anon, authenticated;
 ```
 
 Ini mencabut izin tabel dari kunci publik. Kalau suatu saat policy salah ditambahkan, izin yang sudah dicabut tetap menahan.

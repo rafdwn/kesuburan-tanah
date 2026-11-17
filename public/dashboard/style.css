@@ -159,6 +159,61 @@ h1, h2, p {
   gap: 16px;
 }
 
+/* Pemilih lahan */
+.land-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.land-picker-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.land-select {
+  min-height: 38px;
+  max-width: 190px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.land-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.land-select:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.land-banner {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius-sm);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.land-banner[data-tone="warn"] {
+  border-color: #F0D9AE;
+  background: var(--warn-tint);
+  color: var(--warn-strong);
+}
+
 .status {
   display: inline-flex;
   align-items: center;
@@ -791,7 +846,81 @@ td[data-level="low"] {
   }
 }
 
+/* Ringkasan petani: parameter terbaru, klasifikasi, lalu rekomendasi.
+   Ketiganya ditumpuk satu kolom dan selebar kontainer. */
+.latest-panel {
+  min-width: 0;
+}
+
+.latest-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.latest-item {
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.latest-item dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.latest-item dd {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 4px 0 0;
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.latest-unit {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.latest-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+body[data-role="petani"] .summary-layout {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(22px, 3vw, 32px);
+}
+
 /* Responsive */
+/* Peran petani: klasifikasi, rekomendasi, dan parameter terbaru. */
+body[data-role="petani"] .status,
+body[data-role="petani"] .last-update,
+body[data-role="petani"] .meta-divider,
+body[data-role="petani"] .card[data-param]:not(.card-fertility),
+body[data-role="petani"] .chart-panel,
+body[data-role="petani"] #riwayat,
+body[data-role="petani"] .card-meta {
+  display: none;
+}
+
+body[data-role="petani"] .split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body[data-role="petani"] .cards {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+}
+
 @media (max-width: 960px) {
   :root {
     --header-h: 120px;
@@ -803,6 +932,10 @@ td[data-level="low"] {
 
   .split {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .latest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -820,6 +953,20 @@ td[data-level="low"] {
     width: 100%;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .land-picker {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .land-picker-label {
+    display: none;
+  }
+
+  .land-select {
+    width: 100%;
+    max-width: none;
   }
 
   .meta-divider {

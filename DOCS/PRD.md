@@ -5,10 +5,10 @@
 |---|---|
 | Nama proyek | soil-cloud-api |
 | Jenis | Proyek pembelajaran (base learning semester 5) |
-| Target pengguna | Petani |
-| Status dokumen | Draft v2.1 |
+| Target pengguna | Petani dan penyuluh |
+| Status dokumen | Draft v2.2 |
 | Sumber acuan | Kode repositori, skema Supabase, `docs/design.md` |
-| Catatan versi | v2.0 menambahkan autentikasi pengguna. v2.1 menyelaraskan dokumen dengan skema Supabase yang sebenarnya (`user`, `kesuburan_tanah`) |
+| Catatan versi | v2.0 menambahkan autentikasi pengguna. v2.1 menyelaraskan dokumen dengan skema Supabase yang sebenarnya (`user`, `kesuburan_tanah`). v2.2 menambahkan dua role (petani/penyuluh), tabel `lahan`, dan data per-lahan |
 
 ---
 
@@ -18,9 +18,9 @@ Soil Cloud adalah sistem monitoring kesuburan tanah yang terdiri dari tiga bagia
 
 1. **Perangkat sensor (ESP32)** di lahan petani. Membaca parameter tanah, menghitung klasifikasi kesuburan dan rekomendasi pemupukan, lalu mengirimkannya ke cloud.
 2. **Soil Cloud API** (Express.js + Supabase). Menerima, menyimpan, dan menyajikan data pengukuran, serta menangani autentikasi pengguna dashboard.
-3. **Dashboard web** untuk petani. Setelah login, menampilkan kondisi tanah terkini, grafik N/P/K, rekomendasi, dan riwayat pengukuran.
+3. **Dashboard web** untuk dua role. Petani memilih lahan pengukuran lalu melihat tingkat kesuburan, rekomendasi, dan nilai sensor terbaru (NPK, pH, EC, kelembapan, suhu). Penyuluh memilih lahan untuk dilihat dan mendapat data lengkap (parameter sensor, grafik, riwayat).
 
-Tujuan utama: petani dapat mengetahui kondisi tanah secara cepat dan memperoleh rekomendasi pemupukan tanpa harus melakukan uji laboratorium setiap saat, dengan akses data yang terbatas pada pengguna terdaftar.
+Tujuan utama: petani dapat mengetahui kondisi tanah secara cepat dan memperoleh rekomendasi pemupukan tanpa harus melakukan uji laboratorium setiap saat, dengan akses data yang terbatas pada pengguna terdaftar. Satu perangkat ESP32 dipakai bergantian di tiga lahan; data masuk ke lahan yang sedang aktif.
 
 ---
 
@@ -44,16 +44,19 @@ Tujuan utama: petani dapat mengetahui kondisi tanah secara cepat dan memperoleh 
 - Kebutuhan perangkat ESP32 (kontrak data dan perilaku pengiriman). Implementasi firmware tidak dibahas.
 - API backend: penerimaan data, penyajian data, dan autentikasi pengguna.
 - Login dashboard dengan username dan password, menghasilkan token JWT.
-- Dashboard web satu halaman untuk petani, di balik login.
-- Penyimpanan data pada Supabase: tabel `kesuburan_tanah` dan tabel `user`.
+- Dashboard web satu halaman untuk dua role: petani dan penyuluh.
+- Tabel `lahan` berisi tiga lahan (Lahan A, B, C). Satu perangkat ESP32 dipakai bergantian; data masuk ke lahan aktif.
+- Petani memilih lahan pengukuran (mengubah lahan aktif) dan melihat klasifikasi, rekomendasi, serta nilai sensor terbaru tanpa timestamp.
+- Penyuluh memilih lahan untuk dilihat dan mendapat data lengkap, tanpa boleh mengubah lahan aktif.
+- Penyimpanan data pada Supabase: tabel `kesuburan_tanah`, `user`, dan `lahan`.
 - Deployment: HTTPS lokal dan konfigurasi Vercel.
 
 ### 3.2 Di luar lingkup (versi saat ini)
 
 - Halaman signup atau pendaftaran mandiri. Akun dibuat manual oleh operator melalui skrip.
 - Lupa password dan reset password.
-- Peran pengguna bertingkat (admin, operator, petani). Saat ini satu tingkat akses saja.
-- Multi-perangkat dan multi-lahan dalam satu dashboard.
+- Peran admin/operator dan kepemilikan data per pengguna. Dua role (petani/penyuluh) sudah ada, tetapi semua akun melihat tiga lahan yang sama.
+- Lebih dari satu perangkat aktif dan penjadwalan otomatis per lahan.
 - Notifikasi (SMS, email, push).
 - Perhitungan klasifikasi atau rekomendasi di sisi server. Keduanya dihasilkan oleh model AI di ESP32.
 - Aplikasi mobile native.
@@ -101,11 +104,12 @@ Referensi kode:
 
 | Peran | Deskripsi | Akses |
 |---|---|---|
-| Petani (pengguna terdaftar) | Melihat kondisi tanah dan rekomendasi | Login dashboard, lalu `GET /api/soil` dengan JWT |
-| Perangkat ESP32 | Mengirim data pengukuran | `POST /api/soil` dengan `x-api-key` |
+| Petani | Memilih lahan pengukuran, melihat klasifikasi, rekomendasi, dan nilai sensor terbaru | Login dashboard, `GET /api/lahan`, `PUT /api/lahan/:id/aktif`, `GET /api/soil` (lahan aktif, 1 baris) |
+| Penyuluh | Memantau data lengkap lahan mana pun | Login dashboard, `GET /api/lahan`, `GET /api/soil?land_id=N` (data lengkap) |
+| Perangkat ESP32 | Mengirim data pengukuran | `POST /api/soil` dengan `x-api-key`; server mengisi lahan aktif |
 | Pengembang / operator | Mengelola server, database, akun, dan API key | Akses `.env`, Supabase, dan server |
 
-Catatan: device ID tidak pernah ditampilkan atau dikirim ke dashboard.
+Catatan: device ID tidak pernah ditampilkan atau dikirim ke dashboard. Role disimpan di `user.role` dan dibawa di JWT; pembatasan data dilakukan di server.
 
 ---
 
@@ -147,14 +151,16 @@ Kondisi akhir setelah backend dan login terpasang:
 | FR-API-01 | `GET /` | Health check. Mengembalikan `status: ok`. | Publik | Ada (`server.js:30-35`) |
 | FR-API-02 | `POST /api/login` | Memverifikasi kredensial, mengembalikan JWT. | Publik + rate limit | Ada (`server.js` — `loginLimiter`) |
 | FR-API-03 | `POST /api/soil` | Menerima data pengukuran, memvalidasi, menyimpan ke `kesuburan_tanah`, membalas 201. | `x-api-key` | Ada; API key + validasi lengkap (`server.js`) |
-| FR-API-04 | `GET /api/soil?limit=40` | Mengembalikan data terbaru untuk dashboard. | `Bearer <JWT>` | Ada; JWT diverifikasi (`authenticateUser`) |
-| FR-API-05 | `GET /api/soil/latest` | Sementara: 40 data terbaru tanpa login, agar dashboard lama tetap jalan selama masa peralihan. | Publik | Ada, dijadwalkan dihapus (`server.js:138-170`) |
+| FR-API-04 | `GET /api/soil` | Mengembalikan data sesuai role. Petani: lahan aktif, 1 baris, klasifikasi + rekomendasi + nilai sensor terbaru tanpa `timestamp`. Penyuluh: wajib `?land_id=N`, data lengkap, `limit` 1–200. | `Bearer <JWT>` | Ada; filter role/lahan di server (`server.js`) |
+| FR-API-05 | `GET /api/soil/latest` | Tidak ada. Endpoint lama sudah dihapus; dashboard memakai `GET /api/soil`. | - | Dihapus |
+| FR-API-06 | `GET /api/lahan` | Mengembalikan daftar lahan (`id`, `nama`, `is_active`) untuk kedua role. | `Bearer <JWT>` | Ada |
+| FR-API-07 | `PUT /api/lahan/:id/aktif` | Menetapkan lahan tujuan penyimpanan alat. Hanya role petani. Memanggil RPC `set_lahan_aktif`. | `Bearer <JWT>` + role `petani` | Ada |
 
 Endpoint yang dijadwalkan dihapus:
 
 | ID | Endpoint | Alasan |
 |---|---|---|
-| FR-API-05 (dihapus) | `GET /api/soil/latest` | Hanya ada karena dashboard belum berlogin. Setelah dashboard memakai `GET /api/soil`, endpoint ini tidak diperlukan lagi. |
+| FR-API-05 (dihapus) | `GET /api/soil/latest` | Hanya ada karena dashboard belum berlogin. Sudah dihapus; dashboard memakai `GET /api/soil`. |
 
 #### Aturan validasi FR-API-03 (POST /api/soil)
 
@@ -169,7 +175,7 @@ Endpoint yang dijadwalkan dihapus:
 | VR-07 | Panjang `classification` dan `recommendation` | HTTP 400 | `DOCS/KEAMANAN.md` bagian 5.4 |
 | VR-08 | Format dan kewajaran `timestamp` | HTTP 400 | `DOCS/KEAMANAN.md` bagian 5.4 |
 
-Catatan: nilai `0` diterima karena tipe-nya `number`. String angka seperti `"6.2"` ditolak.
+Catatan: nilai `0` diterima karena tipe-nya `number`. String angka seperti `"6.2"` ditolak. Payload ESP32 tidak berisi `land_id`; server mengambil lahan aktif. Bila belum ada lahan aktif, `POST /api/soil` membalas HTTP 400 `Belum ada lahan aktif`.
 
 #### Aturan validasi FR-API-02 (POST /api/login)
 
@@ -186,19 +192,31 @@ Catatan: nilai `0` diterima karena tipe-nya `number`. String angka seperti `"6.2
 | ID | Aturan | Respons jika gagal |
 |---|---|---|
 | GR-01 | Header `Authorization: Bearer <JWT>` harus ada | HTTP 401 |
-| GR-02 | Tanda tangan dan masa berlaku JWT harus valid | HTTP 401 |
-| GR-03 | Parameter `limit` opsional, nilai dijepit ke rentang 1 sampai 200 | Nilai dijepit, bukan ditolak |
-| GR-04 | Kolom `id` tidak diikutkan pada respons | - |
+| GR-02 | Tanda tangan dan masa berlaku JWT harus valid, algoritma `HS256` | HTTP 401 |
+| GR-03 | JWT tanpa `role` yang sah | HTTP 401, `Silakan login kembali` |
+| GR-04 | Petani: lahan diambil dari lahan aktif, `limit` dipaksa 1, respons berisi klasifikasi, rekomendasi, dan nilai sensor terbaru tanpa `timestamp` | HTTP 400 `Belum ada lahan aktif` bila tidak ada lahan aktif |
+| GR-05 | Penyuluh: `land_id` wajib dan lahan harus ada | HTTP 400 `land_id wajib diisi` / HTTP 404 `Lahan tidak ditemukan` |
+| GR-06 | Parameter `limit` (penyuluh) opsional, dijepit ke 1–200 | Nilai dijepit, bukan ditolak |
+| GR-07 | Kolom `id` dan `land_id` tidak diikutkan pada respons | - |
+
+#### Aturan akses FR-API-06/07 (`/api/lahan`)
+
+| ID | Aturan | Respons jika gagal |
+|---|---|---|
+| LA-01 | `GET /api/lahan` wajib JWT yang sah | HTTP 401 |
+| LA-02 | `PUT /api/lahan/:id/aktif` hanya untuk role `petani` | HTTP 403 `Akses ditolak` |
+| LA-03 | `id` harus bilangan bulat ≥ 1 dan lahan harus ada | HTTP 400 `id tidak valid` / HTTP 404 `Lahan tidak ditemukan` |
+| LA-04 | Pergantian lahan memakai RPC `set_lahan_aktif` agar atomik | HTTP 500 bila RPC belum dibuat/gagal |
 
 ### 6.4 Dashboard
 
 | ID | Kebutuhan | Referensi |
 |---|---|---|
-| FR-DASH-01 | Dashboard meminta data ke `GET /api/soil?limit=40` dengan header `Authorization`, hanya setelah pengguna berhasil login. | `app.js:4`, `app.js:398-432` |
-| FR-DASH-02 | Dashboard memperbarui data otomatis setiap 30 detik. | `app.js:5`, `app.js:498` |
-| FR-DASH-03 | Status ditampilkan **Online** jika data terbaru tidak lebih tua dari 2 menit, selain itu **Offline**. Status juga ditampilkan **Menunggu data** jika belum ada data. | `app.js:6`, `app.js:166-181` |
+| FR-DASH-01 | Dashboard meminta data ke `GET /api/soil` dengan header `Authorization`, hanya setelah pengguna berhasil login. Petani tidak mengirim `land_id`; penyuluh mengirim `?land_id=N&limit=M`. | `app.js` — `loadData()` |
+| FR-DASH-02 | Dashboard memperbarui data otomatis setiap 5 detik. | `app.js` — `REFRESH_MS` |
+| FR-DASH-03 | Status ditampilkan **Online** jika data terbaru tidak lebih tua dari 5 detik, selain itu **Offline**. Status juga ditampilkan **Menunggu data** jika belum ada data. | `app.js` — `ONLINE_WINDOW_MS` |
 | FR-DASH-04 | Dashboard menampilkan waktu pembaruan terakhir di header. | `index.html:36-38`, `app.js:180` |
-| FR-DASH-05 | Dashboard menampilkan 8 kartu: N, P, K, pH, Suhu, Kelembapan, EC, dan Tingkat Kesuburan. | `index.html:75-190`, `app.js:9-17` |
+| FR-DASH-05 | Penyuluh melihat 8 kartu: N, P, K, pH, Suhu, Kelembapan, EC, dan Tingkat Kesuburan. Petani melihat kartu Tingkat Kesuburan dan panel Parameter Terbaru berisi ketujuh nilai sensor. | `index.html`, `style.css` |
 | FR-DASH-06 | Setiap kartu menampilkan nilai utama, satuan, dan waktu update. | `app.js:183-222` |
 | FR-DASH-07 | Nilai kartu diformat sesuai jumlah desimal: N/P/K 0 desimal, pH dan suhu dan kelembapan 1 desimal, EC 2 desimal. | `app.js:9-17`, `app.js:107-113` |
 | FR-DASH-08 | Kartu yang nilainya berubah diberi animasi kilat ringan (class `flash`). | `app.js:142-158` |
@@ -216,6 +234,11 @@ Catatan: nilai `0` diterima karena tipe-nya `number`. String angka seperti `"6.2
 | FR-DASH-20 | Jika server membalas 401 saat mengambil data, dashboard menghapus token dan kembali menampilkan layar login. | Ada |
 | FR-DASH-21 | Dashboard menyediakan tombol keluar di header. | Ada |
 | FR-DASH-22 | Dashboard menyimpan token di browser agar sesi bertahan saat halaman dimuat ulang. | Ada (`localStorage`) |
+| FR-DASH-23 | Dashboard membaca `role` dari payload JWT. Petani dan penyuluh mendapat tata letak berbeda; server tetap menentukan data yang boleh dikirim. | `app.js` — `initSession()`, `applyRoleLayout()` |
+| FR-DASH-24 | Dashboard menampilkan pemilih lahan di header. Petani: memilih lahan memanggil `PUT /api/lahan/:id/aktif` dan mengubah tujuan penyimpanan alat. Penyuluh: memilih lahan hanya mengubah data yang ditampilkan. | `index.html`, `app.js` — `handleLandChange()` |
+| FR-DASH-25 | Petani melihat kartu Tingkat Kesuburan, panel Rekomendasi, dan panel Parameter Terbaru berisi NPK, pH, EC, kelembapan, dan suhu dari data terbaru. Tab Monitoring dan Riwayat, kartu parameter besar, timestamp, status, dan grafik disembunyikan. | `style.css` — `body[data-role="petani"]`, `app.js` — `renderLatestParams()` |
+| FR-DASH-26 | Penyuluh melihat data lengkap: kartu parameter, grafik N/P/K, riwayat, status, dan waktu pembaruan. Penyuluh tidak dapat mengubah lahan aktif (server membalas 403). | `app.js` — `render()` |
+| FR-DASH-27 | Banner lahan menjelaskan perilaku sesuai role: petani diberi tahu ke lahan mana data akan tercatat; penyuluh diberi tahu bahwa pilihan hanya mengubah tampilan. Bila belum ada lahan aktif, petani diminta memilih lahan. | `app.js` — `updateLandBanner()` |
 
 ### 6.5 Pengiriman dan keandalan data
 
@@ -270,6 +293,7 @@ Body:
 | `ec` | `EC` | `ec` | mS/cm |
 | `classification` | `ai_label` | `classification` | teks |
 | `recommendation` | `recommendation` | `recommendation` | teks |
+| - | `land_id` | tidak dikirim | - |
 | - | `id` | tidak dikirim | - |
 
 Catatan: satuan EC pada kode dashboard `mS/cm` (`index.html:172`). Nilai normal EC belum didokumentasikan.
@@ -329,6 +353,30 @@ Sukses `GET /api/soil` (HTTP 200):
 }
 ```
 
+Khusus petani, server memaksa `limit=1` dan tidak mengirim `timestamp` maupun `land_id`:
+
+```json
+{
+  "success": true,
+  "message": "Data retrieved successfully",
+  "data": [
+    {
+      "classification": "Sedang",
+      "recommendation": "Pemupukan sesuai kebutuhan tanah.",
+      "nitrogen": 35,
+      "phosphorus": 18,
+      "potassium": 24,
+      "ph": 6.2,
+      "ec": 0.82,
+      "moisture": 48.5,
+      "temperature": 29.4
+    }
+  ]
+}
+```
+
+Penyuluh wajib menambahkan `?land_id=N`; tanpa itu server membalas `400 { "success": false, "message": "land_id wajib diisi" }`.
+
 Gagal: `{ "success": false, "message": "...", "error": "..." }` (field `error` hanya pada kegagalan database, dan sebaiknya hanya masuk log server, lihat `docs/KEAMANAN.md` bagian 5.8).
 
 ### 7.5 Model data `kesuburan_tanah`
@@ -346,10 +394,11 @@ Gagal: `{ "success": false, "message": "...", "error": "..." }` (field `error` h
 | `EC` | `numeric` | Electrical conductivity |
 | `ai_label` | `text` | Klasifikasi dari AI |
 | `recommendation` | `text` | Rekomendasi dari AI |
+| `land_id` | `int8` | Foreign key ke `lahan.id`; diisi server dari lahan aktif, bukan dari payload ESP32 |
 
 Catatan: nama kolom bersifat campur huruf besar dan kecil (`hum`, `temp`, `N`, `P`, `K`, `pH`, `EC`). Karena itu API memakai `select("*")` lalu memetakan nama di JavaScript, bukan alias PostgREST yang peka huruf besar/kecil. `docs/RANGKUMAN.md` menormalkan nama kolom menjadi huruf kecil untuk pembangunan ulang; kalau tabel yang ada dipakai apa adanya, ikuti tabel di atas.
 
-Catatan: tidak ada kolom `device_id`. Satu tabel diasumsikan untuk satu perangkat.
+Catatan: tidak ada kolom `device_id`. Satu perangkat dipakai bergantian untuk tiga lahan; lokasi data ditentukan oleh `land_id`.
 
 ### 7.6 Model data `user`
 
@@ -358,11 +407,22 @@ Catatan: tidak ada kolom `device_id`. Satu tabel diasumsikan untuk satu perangka
 | `id` | `int8` | Kunci utama, nilai otomatis (identity) |
 | `username` | `text` | Unik, dipakai untuk login |
 | `password` | `text` | Berisi hash bcrypt, bukan password asli |
+| `role` | `text` | `petani` atau `penyuluh`; dibawa di JWT |
 | `created_at` | `timestamptz` | Waktu pembuatan akun |
 
-Kolom login memakai nama `password`. Nama tabel `user` adalah kata kunci SQL yang perlu ditulis `public."user"` di SQL editor mentah. RLS aktif pada kedua tabel; tanpa policy, hanya server (secret key) yang dapat mengaksesnya.
+Kolom login memakai nama `password`. Nama tabel `user` adalah kata kunci SQL yang perlu ditulis `public."user"` di SQL editor mentah.
 
-Row Level Security aktif pada kedua tabel. Tidak ada policy, sehingga tabel hanya dapat diakses oleh server yang memegang secret key Supabase.
+### 7.7 Model data `lahan`
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | `int8` | Kunci utama, nilai otomatis (identity) |
+| `nama` | `text` | Nama lahan, mis. Lahan A/B/C |
+| `is_active` | `boolean` | Lahan tujuan penyimpanan data alat; hanya satu yang `true` |
+
+Data awal: `1 | Lahan A`, `2 | Lahan B`, `3 | Lahan C`. Data lama diarahkan ke Lahan A. Fungsi `set_lahan_aktif(target_id)` dibuat lewat `scripts/migrasi-lahan.sql`.
+
+Pastikan RLS aktif pada ketiga tabel. Tidak ada policy, sehingga tabel hanya dapat diakses oleh server yang memegang secret key Supabase.
 
 ---
 
@@ -402,7 +462,7 @@ Catatan kompromi: token JWT disimpan di `localStorage` untuk kesederhanaan versi
 | ID | Kebutuhan |
 |---|---|
 | NFR-REL-01 | Kegagalan pengambilan data tidak mengosongkan halaman. Data terakhir tetap tampil. |
-| NFR-REL-02 | Dashboard mencoba ulang otomatis setiap 30 detik. |
+| NFR-REL-02 | Dashboard mencoba ulang otomatis setiap 5 detik. |
 | NFR-REL-03 | Request ganda saat data masih dimuat diabaikan (`isFetching`). |
 | NFR-REL-04 | Kedaluwarsa token tidak membuat halaman rusak; dashboard kembali ke layar login dengan pesan yang jelas. |
 | NFR-REL-05 | Selama masa peralihan, `GET /api/soil/latest` tetap tersedia sehingga dashboard lama tidak mati sebelum frontend dipindah. |
@@ -454,13 +514,14 @@ Tema visual: **Smart Farming / Agricultural Monitoring**.
 ### 9.2 Layout utama (urutan dari atas)
 
 1. Layar login (tampil sebelum autentikasi).
-2. Header: nama aplikasi, status, waktu update, tombol refresh, tombol keluar.
-3. Navigasi bagian: Ringkasan, Monitoring, Rekomendasi, Riwayat.
-4. Banner error (tersembunyi jika tidak ada error).
-5. Kartu kondisi tanah (8 kartu dalam 2 baris, 4 kartu per baris pada desktop).
-6. Grafik monitoring N/P/K (kiri) dan panel rekomendasi (kanan).
-7. Riwayat pengukuran (tabel).
-8. Footer: sumber data dan pembaruan otomatis setiap 30 detik.
+2. Header: nama aplikasi, pemilih lahan, status, waktu update, tombol keluar.
+3. Banner lahan: tujuan penyimpanan alat (petani) atau keterangan bahwa pilihan hanya mengubah tampilan (penyuluh).
+4. Navigasi bagian: Ringkasan, Monitoring, Rekomendasi, Riwayat. Monitoring dan Riwayat hanya untuk penyuluh.
+5. Banner error (tersembunyi jika tidak ada error).
+6. Kartu kondisi tanah: 8 kartu untuk penyuluh; untuk petani, panel Parameter Terbaru (NPK, pH, EC, kelembapan, suhu), kartu Tingkat Kesuburan, dan panel Rekomendasi ditumpuk satu kolom dengan urutan tersebut.
+7. Grafik monitoring N/P/K (kiri) dan panel rekomendasi (kanan) untuk penyuluh; petani hanya melihat panel rekomendasi tanpa grafik.
+8. Riwayat pengukuran (tabel) untuk penyuluh.
+9. Footer: sumber data dan pembaruan otomatis setiap 5 detik.
 
 ### 9.3 Layar login
 
@@ -485,7 +546,7 @@ Konten dashboard tidak dirender sebelum login berhasil.
 7. EC
 8. Tingkat Kesuburan
 
-Nilai harus lebih besar daripada label. Ikon hanya pendukung dan tidak menggantikan teks.
+Nilai harus lebih besar daripada label. Ikon hanya pendukung dan tidak menggantikan teks. Untuk petani, kartu besar parameter khusus penyuluh; petani melihat nilai terbaru di panel Parameter Terbaru yang berada di atas kartu Tingkat Kesuburan.
 
 ### 9.5 Warna
 
@@ -523,6 +584,9 @@ Warna dominan: putih dan hijau. Warna grafik: N `#2F7D4A`, P `#C77D0A`, K `#2A6F
 | Error | "Gagal memuat data." dengan tombol "Coba Lagi" |
 | Belum login | Layar login dengan form username dan password |
 | Sesi berakhir | Layar login dengan pesan sesi berakhir |
+| Belum ada lahan aktif | Banner peringatan; petani diminta memilih lahan, data alat ditolak |
+| Petani | Kartu Tingkat Kesuburan + Rekomendasi + panel Parameter Terbaru |
+| Penyuluh | Data lengkap, pemilih lahan hanya mengubah tampilan |
 
 ### 9.9 Aturan UX
 
@@ -550,21 +614,29 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 1. Petani membuka URL dashboard.
 2. Dashboard menampilkan layar login.
 3. Petani memasukkan username dan password.
-4. Server memverifikasi dan mengembalikan JWT.
-5. Dashboard menampilkan kondisi tanah terbaru dan status perangkat.
-6. Petani membaca tingkat kesuburan dan rekomendasi.
-7. Petani melihat grafik tren N/P/K atau riwayat jika diperlukan.
-8. Dashboard memperbarui data otomatis atau petani menekan "Perbarui".
-9. Petani menekan "Keluar" saat selesai.
+4. Server memverifikasi, mengembalikan JWT berisi role `petani`.
+5. Petani memilih lahan pengukuran (Lahan A/B/C). Pilihan ini mengubah lahan aktif di server.
+6. Dashboard menampilkan tingkat kesuburan, rekomendasi, dan nilai sensor terbaru (NPK, pH, EC, kelembapan, suhu) lahan aktif.
+7. Dashboard memperbarui data otomatis setiap 5 detik.
+8. Petani menekan "Keluar" saat selesai.
 
-### 10.2 Alur perangkat
+### 10.2 Alur penyuluh
+
+1. Penyuluh login dan menerima JWT berisi role `penyuluh`.
+2. Penyuluh memilih lahan yang ingin dilihat; pilihan ini tidak mengubah lahan aktif.
+3. Dashboard menampilkan data lengkap lahan tersebut: parameter sensor, grafik N/P/K, dan riwayat.
+4. Banner menjelaskan lahan mana yang sedang menjadi tujuan kirim alat.
+5. `PUT /api/lahan/:id/aktif` ditolak `403` bila dicoba.
+
+### 10.3 Alur perangkat
 
 1. ESP32 membaca sensor.
 2. ESP32 menghasilkan klasifikasi dan rekomendasi.
-3. ESP32 mengirim data ke `POST /api/soil`.
-4. Server memvalidasi, menyimpan ke `kesuburan_tanah`, dan membalas 201.
+3. ESP32 mengirim data ke `POST /api/soil` tanpa `land_id`.
+4. Server memvalidasi, mencari lahan aktif, menyimpan ke `kesuburan_tanah` dengan `land_id` tersebut, dan membalas 201.
+5. Bila tidak ada lahan aktif, server membalas 400 dan data tidak disimpan.
 
-### 10.3 Alur error
+### 10.4 Alur error
 
 | Kondisi | Respons / perilaku |
 |---|---|
@@ -606,8 +678,12 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 | KI-20 | Secret key Supabase pernah terbuka pada screenshot dan perlu dirotasi. | - | Tindakan tertunda |
 | KI-21 | Nama kolom `kesuburan_tanah` tidak konsisten huruf besar/kecil (`hum`, `temp` huruf kecil; `N`, `P`, `K`, `pH`, `EC` huruf besar). Pemetaan dilakukan di JavaScript. | Skema | Diterima |
 | KI-22 | Kolom `id` bertipe `int8` dan bergantung pada nilai otomatis (identity). Jika default tersebut hilang, `POST /api/soil` gagal. | Skema | Terbuka |
-| KI-23 | Kode dan dokumen masih menyebut tabel `soil_measurements` dengan kolom `Temp` dan `Hum`, sedangkan proyek Supabase aktif memakai `kesuburan_tanah` dengan `temp` dan `hum`. Selama belum diseragamkan, `POST /api/soil` akan gagal. | `server.js:92`, `server.js:135` | **Terbuka, prioritas** |
+| KI-23 | Kode dan dokumen pernah menyebut tabel `soil_measurements` dengan kolom `Temp` dan `Hum`, sedangkan proyek Supabase aktif memakai `kesuburan_tanah` dengan `temp` dan `hum`. | `server.js` — `TABLE`, `toDb` | Tertutup (kode memakai `kesuburan_tanah` + `toDb`/`toApi`) |
 | KI-24 | Bug `limit` non-positif: `Number("-5") \|\| 200` menghasilkan `-5`, lalu `Math.min(-5, 200)` tetap `-5`. Perbaikan: jepit dengan `Math.max`. | `server.js` — query GET | Tertutup (`Math.max(1, ...)`; diuji `?limit=-5` → 1 baris) |
+| KI-25 | Semua akun melihat tiga lahan yang sama; tidak ada kepemilikan data per petani. Siapa pun berrole `petani` dapat memindahkan lahan aktif. | Skema `lahan` | Diterima (satu alat dipakai bergantian) |
+| KI-26 | `PUT /api/lahan/:id/aktif` bergantung pada RPC `set_lahan_aktif` yang dibuat manual lewat `scripts/migrasi-lahan.sql`. Tanpa migrasi, endpoint membalas 500. | Supabase SQL Editor | Terbuka sampai migrasi dijalankan |
+| KI-27 | Firmware ESP32 tidak berubah dan tetap tidak mengirim `land_id`; tujuan data sepenuhnya ditentukan lahan aktif di server. | Kontrak perangkat | Diterima |
+| KI-28 | Dokumen lama (`RANGKUMAN.md`, `PRD.md` bagian awal) masih ada yang menyebut satu role/satu lahan; `AGENTS.md` dan `DOCS/TABEL DATABSE.md` adalah acuan terbaru untuk role/lahan. | Dokumen | Terbuka |
 
 ---
 
@@ -625,6 +701,8 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 | Struktur file | `index.html`, `style.css`, `app.js` | Sesuai, berada di `public/dashboard/` |
 | Akses | Tidak dibahas | Dashboard di balik login |
 | Login | Tidak dibahas | Ada: form username + password, token JWT di `localStorage` |
+| Peran | Tidak dibahas | Dua role: petani (klasifikasi, rekomendasi, nilai sensor terbaru) dan penyuluh (data lengkap) |
+| Lahan | Tidak dibahas | Tiga lahan, satu alat berpindah; petani memilih lahan pengukuran |
 
 ---
 
@@ -632,15 +710,16 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 
 | ID | Asumsi |
 |---|---|
-| AS-01 | Satu perangkat ESP32 mengirim data ke satu database. |
+| AS-01 | Satu perangkat ESP32 dipakai bergantian di tiga lahan; data masuk ke lahan yang sedang aktif. |
 | AS-02 | Format `timestamp` dikirim perangkat dalam format yang dapat di-parse `Date`. |
 | AS-03 | Model AI di ESP32 menghasilkan `classification` dengan kata "Rendah", "Sedang", atau "Tinggi". |
-| AS-04 | Petani mengakses dashboard melalui browser dengan koneksi internet. |
+| AS-04 | Petani dan penyuluh mengakses dashboard melalui browser dengan koneksi internet. |
 | AS-05 | Jumlah pengguna dashboard kecil (satu sampai beberapa akun), dibuat manual oleh operator. |
 | AS-06 | Proyek digunakan untuk pembelajaran dan belum dipakai pada lahan produksi. |
-| AS-07 | Data pengukuran bersifat privat, hanya untuk pengguna yang login. |
+| AS-07 | Data pengukuran bersifat privat, hanya untuk pengguna yang login; petani dibatasi ke lahan aktif dan menerima klasifikasi, rekomendasi, serta nilai sensor terbaru tanpa timestamp. |
 | AS-08 | Signup publik tidak dibuka, sehingga tidak ada pendaftaran mandiri. |
-| AS-09 | Kolom `id` pada kedua tabel sudah memiliki nilai otomatis dari Supabase. |
+| AS-09 | Kolom `id` pada ketiga tabel sudah memiliki nilai otomatis dari Supabase. |
+| AS-10 | Hanya satu lahan yang aktif pada satu waktu; dijaga oleh RPC `set_lahan_aktif`. |
 
 ---
 

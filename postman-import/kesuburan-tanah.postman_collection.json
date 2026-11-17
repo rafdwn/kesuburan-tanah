@@ -2,7 +2,7 @@
   "info": {
     "name": "Kesuburan Tanah — API Key & Validasi",
     "_postman_id": "b7c4d2e1-1111-4222-8333-944455556666",
-    "description": "Collection uji login (JWT) + POST/GET /api/soil.\n\nSEBELUM RUN:\n1. Postman → Settings → General → SSL certificate verification = OFF (sertifikat lokal self-signed).\n2. Klik nama collection → tab Variables → isi `apiKey`, `username`, dan `password` dari .env, lalu Save.\n3. Pastikan server jalan: npm run dev → https://localhost:3000\n4. Jalankan folder `0. Login` lebih dulu: request `0b` menyimpan `token` yang dipakai request GET.\n\nPENTING: request GET memakai Body = none. Kalau Body berisi teks yang bukan JSON sah, express.json() menolak lebih dulu dan balasannya 400 'Body bukan JSON yang sah' — bukan 401.",
+    "description": "Collection uji login (JWT) + POST/GET /api/soil + role petani/penyuluh & lahan.\n\nSEBELUM RUN:\n1. Postman → Settings → General → SSL certificate verification = OFF (sertifikat lokal self-signed).\n2. Klik nama collection → tab Variables → isi `apiKey`, `username`/`password` (akun petani), `usernamePetani`/`passwordPetani`, dan `usernamePenyuluh`/`passwordPenyuluh` dari akun yang dibuat lewat scripts/create-user.js, lalu Save.\n3. Pastikan server jalan: npm run dev → https://localhost:3000\n4. Jalankan folder `0. Login` lebih dulu: request `0b` menyimpan `token` yang dipakai request GET. Folder `5. Role & lahan` menyimpan `tokenPetani` dan `tokenPenyuluh`.\n\nPENTING: request GET memakai Body = none. Kalau Body berisi teks yang bukan JSON sah, express.json() menolak lebih dulu dan balasannya 400 'Body bukan JSON yang sah' — bukan 401.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -47,6 +47,41 @@
       "key": "token",
       "value": "",
       "type": "secret"
+    },
+    {
+      "key": "usernamePetani",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "passwordPetani",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "tokenPetani",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "usernamePenyuluh",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "passwordPenyuluh",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "tokenPenyuluh",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "landId",
+      "value": "1",
+      "type": "string"
     }
   ],
   "item": [
@@ -1143,6 +1178,383 @@
               ]
             },
             "description": "Ini yang bikin 400 walau API key benar: Body tab berisi teks bukan JSON. Untuk GET, set Body = none."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Role & lahan",
+      "item": [
+        {
+          "name": "5a. Login petani (simpan tokenPetani)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"role di JWT = petani\", function () {",
+                  "  const token = pm.response.json().token;",
+                  "  const payload = JSON.parse(Buffer.from(token.split(\".\")[1], \"base64\").toString());",
+                  "  pm.expect(payload.role).to.eql(\"petani\");",
+                  "});",
+                  "pm.collectionVariables.set('tokenPetani', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{usernamePetani}}\",\n  \"password\": \"{{passwordPetani}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "description": "Akun harus punya role petani (scripts/create-user.js ... petani)."
+          }
+        },
+        {
+          "name": "5b. Login penyuluh (simpan tokenPenyuluh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"role di JWT = penyuluh\", function () {",
+                  "  const token = pm.response.json().token;",
+                  "  const payload = JSON.parse(Buffer.from(token.split(\".\")[1], \"base64\").toString());",
+                  "  pm.expect(payload.role).to.eql(\"penyuluh\");",
+                  "});",
+                  "pm.collectionVariables.set('tokenPenyuluh', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{usernamePenyuluh}}\",\n  \"password\": \"{{passwordPenyuluh}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "description": "Akun harus punya role penyuluh (scripts/create-user.js ... penyuluh)."
+          }
+        },
+        {
+          "name": "5c. GET /api/lahan sebagai petani (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"ada 3 lahan\", function () {",
+                  "  pm.expect(pm.response.json().data.length).to.be.at.least(3);",
+                  "});",
+                  "pm.test(\"tepat satu lahan aktif\", function () {",
+                  "  const aktif = pm.response.json().data.filter((l) => l.is_active === true);",
+                  "  pm.expect(aktif.length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPetani}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/lahan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lahan"
+              ]
+            },
+            "description": "Jalankan 5a dulu. Body = none."
+          }
+        },
+        {
+          "name": "5d. PUT lahan aktif sebagai petani (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"success true\", function () {",
+                  "  pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPetani}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/lahan/{{landId}}/aktif",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lahan",
+                "{{landId}}",
+                "aktif"
+              ]
+            },
+            "description": "Mengubah tujuan penyimpanan alat. Ganti variable `landId` (1–3) untuk pindah lahan. Memanggil RPC set_lahan_aktif."
+          }
+        },
+        {
+          "name": "5e. PUT lahan aktif sebagai penyuluh (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403 — penyuluh tidak boleh mengubah lahan aktif\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPenyuluh}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/lahan/{{landId}}/aktif",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lahan",
+                "{{landId}}",
+                "aktif"
+              ]
+            },
+            "description": "Jalankan 5b dulu. Penyuluh hanya memilih lahan untuk dilihat, bukan mengubah tujuan kirim alat."
+          }
+        },
+        {
+          "name": "5f. GET /api/soil petani (1 baris, nilai terbaru tanpa timestamp)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"maksimal 1 baris\", function () {",
+                  "  pm.expect(pm.response.json().data.length).to.be.at.most(1);",
+                  "});",
+                  "pm.test(\"field petani lengkap tanpa timestamp\", function () {",
+                  "  const rows = pm.response.json().data;",
+                  "  if (rows.length) {",
+                  "    pm.expect(Object.keys(rows[0]).sort()).to.eql([\"classification\", \"ec\", \"moisture\", \"nitrogen\", \"ph\", \"phosphorus\", \"potassium\", \"recommendation\", \"temperature\"]);",
+                  "    pm.expect(rows[0]).to.not.have.property(\"timestamp\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPetani}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/soil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ]
+            },
+            "description": "Jalankan 5d dulu agar ada lahan aktif. Server otomatis memakai lahan aktif, memaksa limit 1, dan mengirim nilai sensor terbaru tanpa timestamp."
+          }
+        },
+        {
+          "name": "5g. GET /api/soil penyuluh tanpa land_id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"pesan land_id wajib diisi\", function () {",
+                  "  pm.expect(pm.response.json().message).to.include(\"land_id wajib diisi\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPenyuluh}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/soil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ]
+            },
+            "description": "Penyuluh wajib memilih lahan secara eksplisit."
+          }
+        },
+        {
+          "name": "5h. GET /api/soil penyuluh dengan land_id (200, data lengkap)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"data lengkap, tanpa land_id\", function () {",
+                  "  const rows = pm.response.json().data;",
+                  "  if (rows.length) {",
+                  "    pm.expect(rows[0]).to.have.property(\"timestamp\");",
+                  "    pm.expect(rows[0]).to.have.property(\"ph\");",
+                  "    pm.expect(rows[0]).to.have.property(\"temperature\");",
+                  "    pm.expect(rows[0]).to.not.have.property(\"land_id\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenPenyuluh}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/soil?land_id={{landId}}&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ],
+              "query": [
+                {
+                  "key": "land_id",
+                  "value": "{{landId}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Jalankan 5b dulu. Penyuluh melihat data lengkap lahan yang dipilih."
           }
         }
       ]

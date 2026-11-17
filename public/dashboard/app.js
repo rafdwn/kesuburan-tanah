@@ -3,8 +3,10 @@
 
   // Konfigurasi
   var TOKEN_KEY = "soilcloud_token";
+  var LAND_KEY = "soilcloud_land";
   var LOGIN_URL = "/api/login";
   var SOIL_URL = "/api/soil";
+  var LAHAN_URL = "/api/lahan";
   var REFRESH_MS = 5000;  // 5 detik
   var ONLINE_WINDOW_MS = 5000;  // 5 detik — sama dengan interval polling
   var CHART_POINTS = 40;
@@ -23,6 +25,17 @@
     { field: "nitrogen", label: "Nitrogen (N)", color: "#2F7D4A" },
     { field: "phosphorus", label: "Phosphorus (P)", color: "#C77D0A" },
     { field: "potassium", label: "Potassium (K)", color: "#2A6F97" }
+  ];
+
+  // Petani: nilai sensor terbaru, urutan sesuai tampilan panel.
+  var LATEST_PARAMS = [
+    { key: "nitrogen", decimals: 0 },
+    { key: "phosphorus", decimals: 0 },
+    { key: "potassium", decimals: 0 },
+    { key: "ph", decimals: 1 },
+    { key: "ec", decimals: 2 },
+    { key: "moisture", decimals: 1 },
+    { key: "temperature", decimals: 1 }
   ];
 
   var GRID_COLOR = "#E3E9E5";
@@ -52,20 +65,56 @@
     fertilityValue: document.getElementById("fertilityValue"),
     recText: document.getElementById("recText"),
     canvas: document.getElementById("nutrientChart"),
-    historyLimit: document.getElementById("historyLimit")
+    historyLimit: document.getElementById("historyLimit"),
+    landSelect: document.getElementById("landSelect"),
+    landPickerLabel: document.getElementById("landPickerLabel"),
+    landBanner: document.getElementById("landBanner"),
+    latestPanel: document.getElementById("latestPanel"),
+    latestNote: document.getElementById("latestNote")
   };
 
   var chart = null;
   var hasRendered = false;
   var isFetching = false;
   var prevValues = {};
+  var pollTimer = null;
+
+  // Role diambil dari JWT untuk menyusun tampilan. Server tetap yang
+  // menentukan data apa yang boleh dikirim, jadi ini bukan pembatas keamanan.
+  var state = {
+    role: "petani",
+    lands: [],
+    activeLand: null,
+    landId: null
+  };
+
+  function isPetani() { return state.role !== "penyuluh"; }
 
   // ===== AUTH =====
   function getToken() { return localStorage.getItem(TOKEN_KEY); }
   function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
   function clearToken() { localStorage.removeItem(TOKEN_KEY); }
 
+  function decodeJwt(token) {
+    try {
+      var payload = token.split(".")[1];
+      if (!payload) return null;
+      var base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+      var json = decodeURIComponent(
+        Array.prototype.map
+          .call(atob(base64), function (char) {
+            return "%" + ("00" + char.charCodeAt(0).toString(16)).slice(-2);
+          })
+          .join("")
+      );
+      return JSON.parse(json);
+    } catch (error) {
+      return null;
+    }
+  }
+
   function showLogin() {
+    stopPolling();
     els.dashboard.hidden = true;
     els.loginOverlay.hidden = false;
     els.loginError.hidden = true;
@@ -82,8 +131,18 @@
 
   function handleLogout() {
     clearToken();
+    stopPolling();
+    state.role = "petani";
+    state.lands = [];
+    state.activeLand = null;
+    state.landId = null;
     hasRendered = false;
+    prevValues = {};
     destroyChart();
+    delete document.body.dataset.role;
+    els.landSelect.innerHTML = "";
+    els.landSelect.disabled = false;
+    els.landBanner.hidden = true;
     showLogin();
   }
 
@@ -123,8 +182,7 @@
       })
       .then(function (payload) {
         setToken(payload.token);
-        showDashboard();
-        loadData();
+        initSession();
       })
       .catch(function (error) {
         showLoginError(error.message || "Login gagal. Coba lagi.");
@@ -133,6 +191,160 @@
         els.loginBtn.disabled = false;
         els.loginBtn.textContent = "Masuk";
         els.loginPassword.value = "";
+      });
+  }
+
+  // ===== LAHAN =====
+  function renderLandOptions() {
+    var select = els.landSelect;
+    select.innerHTML = "";
+
+    if (!state.lands.length) {
+      var kosong = document.createElement("option");
+      kosong.value = "";
+      kosong.textContent = "Belum ada lahan";
+      select.appendChild(kosong);
+      select.disabled = true;
+      return;
+    }
+
+    select.disabled = false;
+
+    // Petani tanpa lahan aktif: dropdown harus mulai dari "Pilih lahan",
+    // bukan diam-diam menampilkan Lahan A tanpa memicu event change.
+    var butuhPlaceholder = isPetani() && !state.landId;
+    if (butuhPlaceholder) {
+      var pilih = document.createElement("option");
+      pilih.value = "";
+      pilih.textContent = "Pilih lahan";
+      select.appendChild(pilih);
+    }
+
+    state.lands.forEach(function (lahan) {
+      var option = document.createElement("option");
+      option.value = String(lahan.id);
+      option.textContent = lahan.nama;
+      select.appendChild(option);
+    });
+
+    if (state.landId) {
+      select.value = String(state.landId);
+    } else if (butuhPlaceholder) {
+      select.value = "";
+    }
+  }
+
+  function updateLandBanner() {
+    var banner = els.landBanner;
+    if (!banner) return;
+
+    var active = state.activeLand;
+    if (isPetani()) {
+      banner.textContent = active
+        ? "Data pengukuran baru akan tercatat di " + active.nama + "."
+        : "Pilih lahan dulu. Data dari alat belum bisa disimpan sebelum ada lahan aktif.";
+      banner.dataset.tone = active ? "info" : "warn";
+    } else {
+      banner.textContent = active
+        ? "Alat sedang mengirim data ke " + active.nama + ". Pilihan di atas hanya mengubah data yang ditampilkan."
+        : "Belum ada lahan aktif. Petani perlu memilih lahan sebelum alat mengirim data.";
+      banner.dataset.tone = active ? "info" : "warn";
+    }
+    banner.hidden = false;
+  }
+
+  // Penyuluh: pilihan lahan hanya mengubah data yang ditampilkan.
+  // Petani: pilihan lahan menentukan tujuan penyimpanan data alat.
+  function handleLandChange() {
+    var id = Number(els.landSelect.value);
+    if (!Number.isInteger(id) || id < 1) return;
+
+    if (!isPetani()) {
+      state.landId = id;
+      localStorage.setItem(LAND_KEY, String(id));
+      resetView();
+      loadData();
+      return;
+    }
+
+    els.landSelect.disabled = true;
+    fetch(LAHAN_URL + "/" + id + "/aktif", {
+      method: "PUT",
+      headers: { Accept: "application/json", Authorization: "Bearer " + getToken() }
+    })
+      .then(function (response) {
+        if (response.status === 401) {
+          clearToken();
+          showLogin();
+          throw new Error("Sesi berakhir. Silakan login kembali.");
+        }
+        return readJson(response, function (payload, status) {
+          return (payload && payload.message) || "HTTP " + status;
+        });
+      })
+      .then(function (payload) {
+        if (!payload || payload.success !== true) {
+          throw new Error(payload && payload.message ? payload.message : "Gagal memilih lahan");
+        }
+        state.landId = id;
+        state.lands.forEach(function (lahan) { lahan.is_active = lahan.id === id; });
+        state.activeLand = { id: id, nama: payload.data && payload.data.nama ? payload.data.nama : "" };
+        renderLandOptions();
+        updateLandBanner();
+        resetView();
+        loadData();
+      })
+      .catch(function (error) {
+        console.error("Gagal memilih lahan:", error);
+        setError(true);
+        if (state.activeLand) {
+          els.landSelect.value = String(state.activeLand.id);
+        } else if (isPetani()) {
+          els.landSelect.value = "";
+        }
+      })
+      .finally(function () {
+        els.landSelect.disabled = state.lands.length === 0;
+      });
+  }
+
+  function loadLands() {
+    return fetch(LAHAN_URL, {
+      headers: { Accept: "application/json", Authorization: "Bearer " + getToken() }
+    })
+      .then(function (response) {
+        if (response.status === 401) {
+          clearToken();
+          showLogin();
+          throw new Error("Sesi berakhir. Silakan login kembali.");
+        }
+        return readJson(response, function (payload, status) {
+          return "HTTP " + status;
+        });
+      })
+      .then(function (payload) {
+        if (!payload || payload.success !== true || !Array.isArray(payload.data)) {
+          throw new Error("Format data lahan tidak dikenal");
+        }
+
+        state.lands = payload.data;
+        var active = null;
+        payload.data.forEach(function (lahan) {
+          if (lahan.is_active === true) active = lahan;
+        });
+        state.activeLand = active;
+
+        if (isPetani()) {
+          // Petani selalu mengikuti lahan aktif di server.
+          state.landId = active ? active.id : null;
+        } else {
+          var saved = Number(localStorage.getItem(LAND_KEY));
+          var savedAda = payload.data.some(function (lahan) { return lahan.id === saved; });
+          state.landId = savedAda ? saved : (active ? active.id : (payload.data[0] ? payload.data[0].id : null));
+        }
+
+        renderLandOptions();
+        updateLandBanner();
       });
   }
 
@@ -199,6 +411,34 @@
   //   (Monitoring/Rekomendasi), kembali ke default saat pindah zona.
   // - Mobile (panel menumpuk): tab mengikuti panel yang sedang terlihat.
   var spyIds = ["ringkasan", "monitoring", "riwayat"];
+
+  // Petani hanya punya ringkasan (klasifikasi) dan rekomendasi.
+  function applyRoleLayout() {
+    var petani = isPetani();
+    spyIds = petani ? ["ringkasan", "rekomendasi"] : ["ringkasan", "monitoring", "riwayat"];
+
+    var monitoringLink = document.querySelector('.tabs a[href="#monitoring"]');
+    var riwayatLink = document.querySelector('.tabs a[href="#riwayat"]');
+    if (monitoringLink) monitoringLink.hidden = petani;
+    if (riwayatLink) riwayatLink.hidden = petani;
+
+    if (els.landPickerLabel) {
+      els.landPickerLabel.textContent = petani ? "Lahan pengukuran" : "Lihat lahan";
+    }
+
+    if (els.latestPanel) els.latestPanel.hidden = !petani;
+
+    // Petani tidak melihat grafik, jadi label section mengikuti panel rekomendasi.
+    var split = document.getElementById("monitoring");
+    if (split) split.setAttribute("aria-labelledby", petani ? "recTitle" : "chartTitle");
+
+    var ringkasanSub = document.getElementById("ringkasanSub");
+    if (ringkasanSub) {
+      ringkasanSub.textContent = petani
+        ? "Hasil pengukuran terbaru lahan Anda."
+        : "Nilai terbaru dari perangkat sensor.";
+    }
+  }
   var navLinks = {};
   var preferredTab = null; // pilihan klik user di dalam zona monitoring
   var lastZone = null;
@@ -346,9 +586,13 @@
     if (valueEl) valueEl.dataset.level = classification ? levelFromClassification(classification) : "idle";
     var metaEl = document.getElementById("meta-fertility");
     if (!metaEl) return;
-    metaEl.textContent = latest
-      ? "Diperbarui " + formatClock(parseTimestamp(latest.timestamp))
-      : "Belum ada data pengukuran.";
+    if (!latest) {
+      metaEl.textContent = "Belum ada data pengukuran.";
+    } else if (latest.timestamp) {
+      metaEl.textContent = "Diperbarui " + formatClock(parseTimestamp(latest.timestamp));
+    } else {
+      metaEl.textContent = "Hasil pengukuran terbaru.";
+    }
   }
 
   function renderCards(latest) {
@@ -356,6 +600,15 @@
       updateCard(param.key, param.decimals, latest);
     });
     updateFertilityCard(latest);
+  }
+
+  // Panel petani: hanya nilai terbaru, tanpa timestamp/grafik/riwayat.
+  function renderLatestParams(latest) {
+    LATEST_PARAMS.forEach(function (param) {
+      var valueEl = document.getElementById("latest-" + param.key);
+      if (valueEl) valueEl.textContent = latest ? formatValue(latest[param.key], param.decimals) : "--";
+    });
+    if (els.latestNote) els.latestNote.hidden = !!latest;
   }
 
   function renderFertility(latest) {
@@ -455,11 +708,20 @@
 
   function render(rows) {
     var latest = rows.length ? rows[0] : null;
-    renderStatus(latest);
-    renderCards(latest);
-    renderFertility(latest);
-    renderChart(rows);
-    renderHistory(rows);
+
+    if (isPetani()) {
+      // Server hanya mengirim klasifikasi, rekomendasi, dan nilai sensor terbaru.
+      updateFertilityCard(latest);
+      renderFertility(latest);
+      renderLatestParams(latest);
+    } else {
+      renderStatus(latest);
+      renderCards(latest);
+      renderFertility(latest);
+      renderChart(rows);
+      renderHistory(rows);
+    }
+
     hasRendered = true;
   }
 
@@ -477,12 +739,24 @@
     var token = getToken();
     if (!token) { showLogin(); return; }
 
+    // Petani: data lahan aktif. Penyuluh: lahan yang dipilih di dropdown.
+    if (isPetani() && !state.activeLand) {
+      render([]);
+      setError(false);
+      return;
+    }
+    if (!isPetani() && !state.landId) return;
+
     if (isFetching) return;
     isFetching = true;
     setLoading(true);
 
     var limit = els.historyLimit ? els.historyLimit.value : "10";
-    fetch(SOIL_URL + "?limit=" + encodeURIComponent(limit), {
+    var url = isPetani()
+      ? SOIL_URL
+      : SOIL_URL + "?land_id=" + encodeURIComponent(state.landId) + "&limit=" + encodeURIComponent(limit);
+
+    fetch(url, {
       headers: { Accept: "application/json", Authorization: "Bearer " + token }
     })
       .then(function (response) {
@@ -516,11 +790,65 @@
       });
   }
 
+  function resetView() {
+    hasRendered = false;
+    prevValues = {};
+    destroyChart();
+    setError(false);
+    setChartNote("Memuat data...");
+    setNote(els.historyNote, "Memuat data...");
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(loadData, REFRESH_MS);
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  // Sesi: baca role dari JWT, siapkan tampilan, muat lahan, lalu mulai polling.
+  function initSession() {
+    var token = getToken();
+    var claims = token ? decodeJwt(token) : null;
+
+    if (!claims || (claims.role !== "petani" && claims.role !== "penyuluh")) {
+      clearToken();
+      showLogin();
+      return;
+    }
+
+    state.role = claims.role;
+    document.body.dataset.role = state.role;
+    applyRoleLayout();
+    showDashboard();
+
+    loadLands()
+      .then(function () {
+        if (isPetani() && !state.activeLand) {
+          resetView();
+          render([]);
+        } else {
+          loadData();
+        }
+        startPolling();
+      })
+      .catch(function (error) {
+        console.error("Gagal memuat lahan:", error);
+        setError(true);
+      });
+  }
+
   // ===== INIT =====
   els.loginForm.addEventListener("submit", handleLogin);
   els.logoutBtn.addEventListener("click", handleLogout);
   els.retryBtn.addEventListener("click", loadData);
   els.historyLimit.addEventListener("change", loadData);
+  els.landSelect.addEventListener("change", handleLandChange);
 
   window.addEventListener("scroll", updateActive, { passive: true });
 
@@ -530,9 +858,7 @@
   });
 
   if (getToken()) {
-    showDashboard();
-    loadData();
-    setInterval(loadData, REFRESH_MS);
+    initSession();
   } else {
     showLogin();
     syncHeaderHeight();

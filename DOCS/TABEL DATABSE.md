@@ -1,5 +1,4 @@
-HANYA ADA 2 TABEL (user dan kesuburan\_tanah) =
-
+ADA 3 TABEL (user, lahan, kesuburan_tanah) =
 
 
 user =
@@ -8,15 +7,23 @@ id (int8. primary key, ini generate otomatis dari supabase)
 
 username (text)
 
-password (text)
+password (text, berisi hash bcrypt)
 
-created\_at (timestamptz)
+role (text, isi: petani atau penyuluh)
+
+created_at (timestamptz)
 
 
+lahan =
+
+id (int8. primary key, ini generate otomatis dari supabase)
+
+nama (text, contoh: Lahan A, Lahan B, Lahan C)
+
+is_active (boolean, hanya satu baris yang boleh true; tujuan penyimpanan data alat)
 
 
-
-kesuburan\_tanah =
+kesuburan_tanah =
 
 id (int8. primary key, ini generate otomatis dari supabase)
 
@@ -36,7 +43,14 @@ ph (numeric)
 
 ec (numeric)
 
-ai\_label (text, boleh kosong)
+ai_label (text, boleh kosong)
 
 recommendation (text, boleh kosong)
 
+land_id (int8, NOT NULL, foreign key ke lahan.id)
+
+
+Catatan =
+- Data lama diarahkan ke Lahan A (id = 1).
+- payload ESP32 tidak berisi land_id; server mengisi land_id dari lahan yang sedang aktif.
+- Fungsi set_lahan_aktif(target_id) dibuat lewat scripts/migrasi-lahan.sql.

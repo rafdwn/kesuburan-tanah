@@ -2,7 +2,9 @@
 
 Dokumen ini berdiri sendiri. Cukup dibaca dokumen ini saja untuk membangun proyek dari folder kosong, tanpa membaca kode lama. Ditulis setelah satu kali percobaan penuh, jadi memuat keputusan, alasan, dan kesalahan yang tidak perlu diulang.
 
-Dokumen terkait di folder ini: `PRD.md` (kebutuhan produk), `design.md` (acuan UI), `KEAMANAN.md` (autentikasi, autorisasi, validasi).
+Dokumen terkait di folder ini: `PRD.md` (kebutuhan produk), `README.md` (acuan UI), `KEAMANAN.md` (autentikasi, autorisasi, validasi).
+
+Catatan versi: repo saat ini sudah menambahkan **dua role (petani/penyuluh)** dan tabel **`lahan`** dengan tiga lahan. Dokumen ini belum menguraikan langkah pembangunannya secara rinci; acuan terbaru ada di `AGENTS.md`, `PRD.md` bagian 5–7, `DOCS/TABEL DATABSE.md`, dan `scripts/migrasi-lahan.sql`.
 
 ---
 
@@ -603,9 +605,9 @@ Sebut sebagai "rencana berikutnya" di laporan, jangan sebagai kekurangan.
 
 - Cookie `httpOnly` sebagai pengganti `localStorage`.
 - Ubah password dan lupa password.
-- Peran bertingkat (admin/operator/petani).
-- Multi-perangkat dan multi-lahan.
-- Notifikasi.
+- Peran admin/operator dan kepemilikan data per pengguna.
+- Multi-perangkat (lebih dari satu alat mengirim bersamaan).
+- Penjadwalan otomatis lahan dan notifikasi.
 - API key per perangkat, bukan satu kunci bersama.
 - Pagination penuh (saat ini hanya batas `limit`).
 - Test otomatis.

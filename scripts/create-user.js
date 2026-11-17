@@ -2,7 +2,8 @@
 // Password disimpan sebagai hash bcrypt (cost 10), bukan teks asli.
 //
 // Pakai:
-//   node scripts/create-user.js <username> <password>
+//   node scripts/create-user.js <username> <password> [role]
+// role: petani (default) atau penyuluh
 //
 // Catatan: skrip ini menimpa password akun yang sudah ada. Akun lama yang
 // masih berisi password polos wajib dibuat ulang lewat skrip ini agar bisa
@@ -16,11 +17,17 @@ const USER_TABLE = "user"; // kata kunci SQL; supabase-js menangani quoting
 const USERNAME_MAX = 32;
 const PASSWORD_MIN = 8;
 const BCRYPT_COST = 10;
+const ROLES = ["petani", "penyuluh"];
 
-const [username, password] = process.argv.slice(2);
+const [username, password, role] = process.argv.slice(2);
 
 if (!username || !password) {
-  console.error("Pemakaian: node scripts/create-user.js <username> <password>");
+  console.error("Pemakaian: node scripts/create-user.js <username> <password> [role]");
+  process.exit(1);
+}
+
+if (role && !ROLES.includes(role)) {
+  console.error(`Role harus salah satu dari: ${ROLES.join(", ")}`);
   process.exit(1);
 }
 
@@ -55,12 +62,18 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
   }
 
   const password_hash = await bcrypt.hash(password, BCRYPT_COST);
+  const roleBaru = role || "petani";
 
+  // Role hanya ditulis saat akun baru dibuat atau saat role dikirim,
+  // supaya membetulkan password tidak mengubah role akun yang sudah ada.
   const { error } = existing
-    ? await supabase.from(USER_TABLE).update({ password: password_hash }).eq("id", existing.id)
+    ? await supabase
+        .from(USER_TABLE)
+        .update(role ? { password: password_hash, role: roleBaru } : { password: password_hash })
+        .eq("id", existing.id)
     : await supabase
         .from(USER_TABLE)
-        .insert({ username, password: password_hash, created_at: new Date().toISOString() });
+        .insert({ username, password: password_hash, role: roleBaru, created_at: new Date().toISOString() });
 
   if (error) {
     console.error("Gagal menyimpan akun:", error.message);

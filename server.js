@@ -21,6 +21,8 @@ app.use("/dashboard", express.static(path.join(__dirname, "public", "dashboard")
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 const TABLE = "kesuburan_tanah";
+const LAHAN_TABLE = "lahan";
+const ROLES = ["petani", "penyuluh"];
 
 // device -> kolom database, dipakai saat insert
 const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, classification, recommendation }) => ({
@@ -48,6 +50,22 @@ const toApi = (row) => ({
   classification: row.ai_label,
   recommendation: row.recommendation
 });
+
+// Petani menerima hasil klasifikasi, rekomendasi, dan nilai sensor terbaru.
+// timestamp tetap tidak dikirim.
+const toPetaniApi = (row) => ({
+  classification: row.ai_label,
+  recommendation: row.recommendation,
+  nitrogen: row.n,
+  phosphorus: row.p,
+  potassium: row.k,
+  ph: row.ph,
+  ec: row.ec,
+  moisture: row.hum,
+  temperature: row.temp
+});
+
+const isPetani = (user) => user?.role === "petani";
 
 const NUMERIC_FIELDS = ["ph", "temperature", "moisture", "nitrogen", "phosphorus", "potassium", "ec"];
 const REQUIRED_FIELDS = ["timestamp", ...NUMERIC_FIELDS, "classification", "recommendation"];
@@ -116,7 +134,7 @@ app.post("/api/login", loginLimiter, async (req, res) => {
 
   const { data, error } = await supabase
     .from(USER_TABLE)
-    .select("id, username, password")
+    .select("id, username, password, role")
     .eq("username", username)
     .maybeSingle();
 
@@ -141,8 +159,12 @@ app.post("/api/login", loginLimiter, async (req, res) => {
     return res.status(401).json({ success: false, message: "Username atau password salah" });
   }
 
+  if (!ROLES.includes(data.role)) {
+    return res.status(403).json({ success: false, message: "Role akun tidak valid" });
+  }
+
   const token = jwt.sign(
-    { sub: data.id, username: data.username },
+    { sub: data.id, username: data.username, role: data.role },
     process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
@@ -176,6 +198,9 @@ const authenticateUser = (req, res, next) => {
 
   try {
     req.user = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    if (!ROLES.includes(req.user.role)) {
+      return res.status(401).json({ success: false, message: "Silakan login kembali" });
+    }
     next();
   } catch (error) {
     res.status(401).json({ success: false, message: "Unauthorized" });
@@ -184,6 +209,68 @@ const authenticateUser = (req, res, next) => {
 
 app.get("/", (req, res) => {
   res.json({ status: "ok", message: "API Kesuburan Tanah berjalan" });
+});
+
+// Role diambil dari JWT, bukan dari permintaan klien.
+const requireRole = (...allowedRoles) => (req, res, next) => {
+  if (!allowedRoles.includes(req.user?.role)) {
+    return res.status(403).json({ success: false, message: "Akses ditolak" });
+  }
+  next();
+};
+
+const getActiveLahan = async () => {
+  const { data, error } = await supabase
+    .from(LAHAN_TABLE)
+    .select("id, nama")
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data;
+};
+
+app.get("/api/lahan", authenticateUser, async (req, res) => {
+  const { data, error } = await supabase
+    .from(LAHAN_TABLE)
+    .select("id, nama, is_active")
+    .order("id", { ascending: true });
+
+  if (error) {
+    console.error("Supabase error:", error);
+    return res.status(500).json({ success: false, message: "Failed to retrieve data" });
+  }
+
+  res.json({ success: true, message: "Data retrieved successfully", data });
+});
+
+app.put("/api/lahan/:id/aktif", authenticateUser, requireRole("petani"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({ success: false, message: "id tidak valid" });
+  }
+
+  try {
+    const { data: target, error: targetError } = await supabase
+      .from(LAHAN_TABLE)
+      .select("id, nama")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (targetError) throw targetError;
+    if (!target) {
+      return res.status(404).json({ success: false, message: "Lahan tidak ditemukan" });
+    }
+
+    // Dua update dalam satu transaksi: matikan semua, lalu aktifkan target.
+    const { error } = await supabase.rpc("set_lahan_aktif", { target_id: id });
+    if (error) throw error;
+
+    res.json({ success: true, message: "Lahan aktif diperbarui", data: target });
+  } catch (error) {
+    console.error("Supabase error:", error);
+    res.status(500).json({ success: false, message: "Failed to update data" });
+  }
 });
 
 app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
@@ -235,9 +322,21 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
     return res.status(400).json({ success: false, message: "timestamp di luar rentang wajar" });
   }
 
+  let lahanAktif;
+  try {
+    lahanAktif = await getActiveLahan();
+  } catch (error) {
+    console.error("Supabase error:", error);
+    return res.status(500).json({ success: false, message: "Failed to save data" });
+  }
+
+  if (!lahanAktif) {
+    return res.status(400).json({ success: false, message: "Belum ada lahan aktif" });
+  }
+
   const { data, error } = await supabase
     .from(TABLE)
-    .insert([{ timestamp: body.timestamp, ...toDb(body) }])
+    .insert([{ timestamp: body.timestamp, land_id: lahanAktif.id, ...toDb(body) }])
     .select();
 
   if (error) {
@@ -252,21 +351,52 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
 // Dashboard memakai JWT (Bearer); perangkat memakai x-api-key di POST.
 // Dua kunci tidak bisa saling menggantikan (DOCS/KEAMANAN.md bagian 4.1).
 app.get("/api/soil", authenticateUser, async (req, res) => {
-  const limit = Math.max(1, Math.min(Number(req.query.limit) || 200, 200));
+  const requestedLimit = Number(req.query.limit);
+  const limit = isPetani(req.user) ? 1 : Math.max(1, Math.min(Number.isFinite(requestedLimit) ? Math.trunc(requestedLimit) || 200 : 200, 200));
 
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select("*")
-    .order("timestamp", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(limit);
+  try {
+    // Petani selalu melihat lahan aktif; penyuluh wajib memilih lahan.
+    let landId;
+    if (isPetani(req.user)) {
+      const lahanAktif = await getActiveLahan();
+      if (!lahanAktif) {
+        return res.status(400).json({ success: false, message: "Belum ada lahan aktif" });
+      }
+      landId = lahanAktif.id;
+    } else {
+      landId = Number(req.query.land_id);
+      if (!Number.isInteger(landId) || landId < 1) {
+        return res.status(400).json({ success: false, message: "land_id wajib diisi" });
+      }
 
-  if (error) {
+      const { data: lahan, error: lahanError } = await supabase
+        .from(LAHAN_TABLE)
+        .select("id")
+        .eq("id", landId)
+        .maybeSingle();
+
+      if (lahanError) throw lahanError;
+      if (!lahan) {
+        return res.status(404).json({ success: false, message: "Lahan tidak ditemukan" });
+      }
+    }
+
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("*")
+      .eq("land_id", landId)
+      .order("timestamp", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+
+    const format = isPetani(req.user) ? toPetaniApi : toApi;
+    res.json({ success: true, message: "Data retrieved successfully", data: data.map(format) });
+  } catch (error) {
     console.error("Supabase error:", error);
-    return res.status(500).json({ success: false, message: "Failed to retrieve data" });
+    res.status(500).json({ success: false, message: "Failed to retrieve data" });
   }
-
-  res.json({ success: true, message: "Data retrieved successfully", data: data.map(toApi) });
 });
 
 // Body tidak bisa di-parse, terlalu besar, dan error tak terduga berakhir di sini.

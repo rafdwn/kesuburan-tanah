@@ -74,6 +74,36 @@ Dashboard menggunakan satu halaman utama.
 
 ---
 
+## 3a. Peran dan Lahan
+
+Dashboard dipakai oleh dua role dengan tata letak berbeda.
+
+### Petani
+
+- Sebelum mencolok alat, petani memilih lahan pengukuran di header. Pilihan ini mengubah lahan aktif di server; data alat berikutnya masuk ke lahan tersebut.
+- Petani hanya melihat **Parameter Terbaru** (NPK, pH, EC, kelembapan, suhu), **Tingkat Kesuburan**, dan **Rekomendasi**, ditumpuk satu kolom dengan urutan tersebut.
+- Kartu parameter besar, status perangkat, waktu pembaruan, grafik, dan riwayat disembunyikan. Timestamp juga tidak dikirim server.
+- Banner menjelaskan ke lahan mana data akan tercatat. Bila belum ada lahan aktif, banner meminta petani memilih lahan.
+
+### Penyuluh
+
+- Penyuluh memilih lahan untuk **dilihat**; pilihan ini tidak mengubah lahan aktif.
+- Penyuluh melihat data lengkap: status, waktu pembaruan, 8 kartu, grafik N/P/K, dan riwayat.
+- Banner menjelaskan lahan mana yang sedang menjadi tujuan kirim alat.
+
+```text
+HEADER: [ Lahan pengukuran ▼ ]  [ status ]  [ waktu ]  [ Keluar ]
+
+PETANI                          PENYULUH
+┌────────────────────┐          ┌──────────────────┐
+│ Parameter Terbaru  │          │ 8 kartu sensor   │
+│ Tingkat Kesuburan  │          │ Grafik + Riwayat │
+│ Rekomendasi        │          │                  │
+└────────────────────┘          └──────────────────┘
+```
+
+---
+
 ## 4. Header
 
 Header berada di bagian paling atas dashboard.
@@ -81,10 +111,10 @@ Header berada di bagian paling atas dashboard.
 Isi:
 
 - Nama aplikasi
-- Device ID
+- Pemilih lahan (petani: lahan pengukuran; penyuluh: lihat lahan)
 - Status perangkat
 - Waktu update terakhir
-- Tombol refresh
+- Tombol keluar
 
 Contoh:
 

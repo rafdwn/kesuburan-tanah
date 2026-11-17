@@ -50,6 +50,11 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <div class="land-picker">
+            <label class="land-picker-label" for="landSelect" id="landPickerLabel">Lahan</label>
+            <select class="land-select" id="landSelect"></select>
+          </div>
+          <span class="meta-divider" aria-hidden="true"></span>
           <p class="status" id="statusPill" data-state="idle"><span class="status-dot" aria-hidden="true"></span><span id="statusText">Menunggu data</span></p>
           <span class="meta-divider" aria-hidden="true"></span>
           <div class="last-update"><span class="last-update-label">Diperbarui</span><span class="last-update-value" id="lastUpdate">-</span></div>
@@ -70,6 +75,8 @@
     </nav>
 
     <main id="main">
+      <p class="land-banner" id="landBanner" hidden></p>
+
       <div class="alert" id="errorAlert" role="alert" hidden>
         <div class="alert-body">
           <p class="alert-title">Gagal memuat data.</p>
@@ -81,9 +88,48 @@
       <section class="block" id="ringkasan" aria-labelledby="ringkasanTitle">
         <div class="block-head">
           <h2 class="section-title" id="ringkasanTitle">Kondisi Tanah Saat Ini</h2>
-          <p class="section-sub">Nilai terbaru dari perangkat sensor.</p>
+          <p class="section-sub" id="ringkasanSub">Nilai terbaru dari perangkat sensor.</p>
         </div>
-        <div class="cards" id="sensorCards">
+        <div class="summary-layout" id="summaryLayout">
+          <aside class="panel latest-panel" id="latestPanel" hidden aria-labelledby="latestTitle">
+            <div class="panel-head">
+              <h2 class="section-title" id="latestTitle">Parameter Terbaru</h2>
+              <p class="section-sub">Nilai sensor terbaru dari lahan Anda.</p>
+            </div>
+            <dl class="latest-grid" id="latestGrid">
+              <div class="latest-item">
+                <dt>N (Nitrogen)</dt>
+                <dd><span id="latest-nitrogen">--</span><span class="latest-unit">mg/kg</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>P (Phosphorus)</dt>
+                <dd><span id="latest-phosphorus">--</span><span class="latest-unit">mg/kg</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>K (Potassium)</dt>
+                <dd><span id="latest-potassium">--</span><span class="latest-unit">mg/kg</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>pH Tanah</dt>
+                <dd><span id="latest-ph">--</span><span class="latest-unit">pH</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>EC Tanah</dt>
+                <dd><span id="latest-ec">--</span><span class="latest-unit">mS/cm</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>Kelembapan Tanah</dt>
+                <dd><span id="latest-moisture">--</span><span class="latest-unit">%</span></dd>
+              </div>
+              <div class="latest-item">
+                <dt>Suhu Tanah</dt>
+                <dd><span id="latest-temperature">--</span><span class="latest-unit">&deg;C</span></dd>
+              </div>
+            </dl>
+            <p class="latest-note" id="latestNote" hidden>Belum ada data pengukuran untuk lahan ini.</p>
+          </aside>
+
+          <div class="cards" id="sensorCards">
           <article class="card" data-param="nitrogen">
             <div class="card-top"><span class="card-label">N (Nitrogen)</span><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16Z"/><path d="M4 20 14 10"/></svg></span></div>
             <p class="card-value"><span class="value" id="val-nitrogen">--</span><span class="unit">mg/kg</span></p>
@@ -124,6 +170,7 @@
             <p class="card-value"><span class="value value-status" id="val-fertility">--</span></p>
             <p class="card-meta" id="meta-fertility">Memuat data...</p>
           </article>
+          </div>
         </div>
       </section>
 
