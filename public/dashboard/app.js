@@ -8,7 +8,6 @@
   var SOIL_URL = "/api/soil";
   var LAHAN_URL = "/api/lahan";
   var REFRESH_MS = 5000;  // 5 detik
-  var ONLINE_WINDOW_MS = 5000;  // 5 detik — sama dengan interval polling
   var CHART_POINTS = 40;
 
   var CARD_PARAMS = [
@@ -52,8 +51,6 @@
     // dashboard
     dashboard: document.getElementById("dashboard"),
     logoutBtn: document.getElementById("logoutBtn"),
-    statusPill: document.getElementById("statusPill"),
-    statusText: document.getElementById("statusText"),
     lastUpdate: document.getElementById("lastUpdate"),
     retryBtn: document.getElementById("retryBtn"),
     errorAlert: document.getElementById("errorAlert"),
@@ -550,22 +547,13 @@
     prevValues[key] = text;
   }
 
-  function renderStatus(latest) {
-    var pill = els.statusPill;
-    var text = els.statusText;
+  function renderLastUpdate(latest) {
     var last = els.lastUpdate;
     if (!latest) {
-      pill.dataset.state = "idle";
-      text.textContent = "Menunggu data";
       last.textContent = "-";
       return;
     }
-    var date = parseTimestamp(latest.timestamp);
-    var age = date ? Date.now() - date.getTime() : Infinity;
-    var online = age >= 0 && age <= ONLINE_WINDOW_MS;
-    pill.dataset.state = online ? "online" : "offline";
-    text.textContent = online ? "Online" : "Offline";
-    last.textContent = formatDateTime(date);
+    last.textContent = formatDateTime(parseTimestamp(latest.timestamp));
   }
 
   // Satu kartu sensor: nilai + meta ("Diperbarui ...") dari data terbaru.
@@ -715,7 +703,7 @@
       renderFertility(latest);
       renderLatestParams(latest);
     } else {
-      renderStatus(latest);
+      renderLastUpdate(latest);
       renderCards(latest);
       renderFertility(latest);
       renderChart(rows);

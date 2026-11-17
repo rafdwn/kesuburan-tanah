@@ -82,13 +82,13 @@ Dashboard dipakai oleh dua role dengan tata letak berbeda.
 
 - Sebelum mencolok alat, petani memilih lahan pengukuran di header. Pilihan ini mengubah lahan aktif di server; data alat berikutnya masuk ke lahan tersebut.
 - Petani hanya melihat **Parameter Terbaru** (NPK, pH, EC, kelembapan, suhu), **Tingkat Kesuburan**, dan **Rekomendasi**, ditumpuk satu kolom dengan urutan tersebut.
-- Kartu parameter besar, status perangkat, waktu pembaruan, grafik, dan riwayat disembunyikan. Timestamp juga tidak dikirim server.
+- Kartu parameter besar, waktu pembaruan, grafik, dan riwayat disembunyikan. Timestamp juga tidak dikirim server.
 - Banner menjelaskan ke lahan mana data akan tercatat. Bila belum ada lahan aktif, banner meminta petani memilih lahan.
 
 ### Penyuluh
 
 - Penyuluh memilih lahan untuk **dilihat**; pilihan ini tidak mengubah lahan aktif.
-- Penyuluh melihat data lengkap: status, waktu pembaruan, 8 kartu, grafik N/P/K, dan riwayat.
+- Penyuluh melihat data lengkap: waktu pembaruan, 8 kartu, grafik N/P/K, dan riwayat.
 - Banner menjelaskan lahan mana yang sedang menjadi tujuan kirim alat.
 
 ```text
@@ -112,37 +112,24 @@ Isi:
 
 - Nama aplikasi
 - Pemilih lahan (petani: lahan pengukuran; penyuluh: lihat lahan)
-- Status perangkat
-- Waktu update terakhir
-- Tombol keluar
+- Waktu pembaruan terakhir
+- Tombol Keluar
 
 Contoh:
 
 ```text
 Soil Monitoring
 
-ESP32-001    ● Online
+Lahan A
 
 Last Update: 06 Oct 2026, 10:30:15
 
-[ Refresh ]
+[ Keluar ]
 ```
 
 ### Status
 
-Online:
-
-```text
-● Online
-```
-
-Offline:
-
-```text
-● Offline
-```
-
-Status harus menggunakan teks dan indikator visual.
+Indikator Online/Offline sudah dihapus (revisi 4). Header hanya menampilkan waktu pembaruan terakhir; bila belum ada data, tampil "-".
 
 ---
 
@@ -549,7 +536,7 @@ Tabel riwayat dapat menggunakan horizontal scrolling pada layar kecil.
 
 ## 17. Realtime UI
 
-Dashboard harus memiliki indikator data terbaru.
+Dashboard harus menampilkan waktu data terbaru.
 
 Contoh:
 

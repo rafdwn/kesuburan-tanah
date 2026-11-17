@@ -214,55 +214,6 @@ h1, h2, p {
   color: var(--warn-strong);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.status-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--muted-soft);
-  flex-shrink: 0;
-}
-
-.status[data-state="online"] {
-  background: var(--success-tint);
-  border-color: #C4E6CE;
-}
-
-.status[data-state="online"] .status-dot {
-  background: var(--success);
-  animation: pulse 2s ease infinite;
-}
-
-.status[data-state="online"] #statusText {
-  color: var(--success-strong);
-}
-
-.status[data-state="offline"] {
-  background: var(--danger-tint);
-  border-color: #F0C7C3;
-}
-
-.status[data-state="offline"] .status-dot {
-  background: var(--danger-strong);
-}
-
-.status[data-state="offline"] #statusText {
-  color: var(--danger-strong);
-}
-
 .topbar-buttons {
   display: flex;
   align-items: center;
@@ -836,16 +787,6 @@ td[data-level="low"] {
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(87, 200, 120, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(87, 200, 120, 0);
-  }
-}
-
 /* Ringkasan petani: parameter terbaru, klasifikasi, lalu rekomendasi.
    Ketiganya ditumpuk satu kolom dan selebar kontainer. */
 .latest-panel {
@@ -902,7 +843,6 @@ body[data-role="petani"] .summary-layout {
 
 /* Responsive */
 /* Peran petani: klasifikasi, rekomendasi, dan parameter terbaru. */
-body[data-role="petani"] .status,
 body[data-role="petani"] .last-update,
 body[data-role="petani"] .meta-divider,
 body[data-role="petani"] .card[data-param]:not(.card-fertility),

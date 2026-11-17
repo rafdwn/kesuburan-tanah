@@ -478,7 +478,7 @@ Vanilla HTML/CSS/JS. Chart.js dan font dari CDN. Tanpa framework.
 - `lang="id"`, font Plus Jakarta Sans, `style.css`.
 - Tautan `Lewati ke konten utama` (`skip-link`).
 - **Layar login** (tampil sebelum autentikasi): judul, kolom username, kolom password, tombol masuk, area pesan error. Satu kolom, label terlihat, bisa dioperasikan keyboard.
-- Header: nama aplikasi, indikator status, waktu update terakhir, tombol Perbarui, tombol Keluar.
+- Header: nama aplikasi, pemilih lahan, waktu update terakhir, tombol Keluar.
 - Navigasi bagian: Ringkasan, Monitoring, Rekomendasi, Riwayat.
 - Banner error tersembunyi dengan tombol Coba Lagi.
 - 8 kartu: N, P, K, pH, Suhu, Kelembapan, EC, Tingkat Kesuburan.
@@ -500,7 +500,7 @@ Inti perilaku:
 3. Login → `POST /api/login`. Sukses → simpan `token`, mulai dashboard. Gagal → tampilkan pesan error dari server.
 4. Keluar → hapus token, tampilkan login.
 5. Polling 30 detik. Muat ulang saat tab kembali aktif (`visibilitychange`). Abaikan fetch ganda (`isFetching`).
-6. Status Online kalau `timestamp` data terbaru ≤ 2 menit, kalau lebih → Offline. Belum ada data → Menunggu data.
+6. Header menampilkan waktu data terbaru; indikator Online/Offline tidak dipakai lagi.
 7. Klasifikasi dibaca dari teks `classification`: mengandung `tinggi`/`high` → Tinggi, `rendah`/`low` → Rendah, `sedang`/`medium` → Sedang, lainnya → idle.
 
 Format angka kartu: N/P/K 0 desimal, pH/suhu/kelembapan 1 desimal, EC 2 desimal.
@@ -533,7 +533,7 @@ Aturan aksesibilitas yang jangan dilupakan: status ditandai teks **dan** warna (
 - Kirim `POST /api/soil` dengan header `x-api-key` dan `Content-Type: application/json`.
 - Body sesuai bagian 6.1. Angka harus angka, bukan string.
 - Kirim `timestamp` tiap pengukuran.
-- Interval kirim ≤ 2 menit, supaya status di dashboard tetap Online. Kalau lebih lama, dashboard akan bilang Offline.
+- Interval kirim bebas sesuai kebutuhan; dashboard hanya menampilkan waktu data terbaru.
 - Firmware tidak perlu tahu apa pun soal login dashboard.
 
 ---
@@ -576,7 +576,7 @@ Frontend:
 - [ ] Keluar → kembali ke layar login, data hilang
 - [ ] Reload halaman setelah login → masih login
 - [ ] Token dihapus manual dari `localStorage` → kembali ke login
-- [ ] Kartu, grafik, tabel terisi; status Online/Offline benar
+- [ ] Kartu, grafik, tabel terisi; waktu update terakhir berubah
 - [ ] Tampilan HP: 1 kartu per baris, tabel bisa di-scroll
 
 ---

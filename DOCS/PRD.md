@@ -139,7 +139,7 @@ Catatan: device ID tidak pernah ditampilkan atau dikirim ke dashboard. Role disi
 | FR-ESP-03 | Perangkat mengirim data ke `POST /api/soil` dalam format JSON sesuai kontrak data pada bagian 7. |
 | FR-ESP-04 | Perangkat menyertakan header `x-api-key` yang valid pada setiap pengiriman. |
 | FR-ESP-05 | Perangkat mengirim `timestamp` pada setiap pengukuran. |
-| FR-ESP-06 | Perangkat mengirim data secara berkala. Interval pengiriman harus sesuai dengan window status online dashboard (2 menit, lihat FR-DASH-03). |
+| FR-ESP-06 | Perangkat mengirim data secara berkala. Dashboard hanya menampilkan waktu data terbaru, tanpa status online/offline. |
 | FR-ESP-07 | Perangkat tidak terpengaruh oleh sistem login dashboard. Alur pengiriman data tidak berubah. |
 
 ### 6.3 API Backend
@@ -214,7 +214,7 @@ Catatan: nilai `0` diterima karena tipe-nya `number`. String angka seperti `"6.2
 |---|---|---|
 | FR-DASH-01 | Dashboard meminta data ke `GET /api/soil` dengan header `Authorization`, hanya setelah pengguna berhasil login. Petani tidak mengirim `land_id`; penyuluh mengirim `?land_id=N&limit=M`. | `app.js` — `loadData()` |
 | FR-DASH-02 | Dashboard memperbarui data otomatis setiap 5 detik. | `app.js` — `REFRESH_MS` |
-| FR-DASH-03 | Status ditampilkan **Online** jika data terbaru tidak lebih tua dari 5 detik, selain itu **Offline**. Status juga ditampilkan **Menunggu data** jika belum ada data. | `app.js` — `ONLINE_WINDOW_MS` |
+| FR-DASH-03 | Header menampilkan waktu pembaruan terakhir (bukan status Online/Offline; indikator itu dihapus atas permintaan revisi 4). | `app.js` — `renderLastUpdate()` |
 | FR-DASH-04 | Dashboard menampilkan waktu pembaruan terakhir di header. | `index.html:36-38`, `app.js:180` |
 | FR-DASH-05 | Penyuluh melihat 8 kartu: N, P, K, pH, Suhu, Kelembapan, EC, dan Tingkat Kesuburan. Petani melihat kartu Tingkat Kesuburan dan panel Parameter Terbaru berisi ketujuh nilai sensor. | `index.html`, `style.css` |
 | FR-DASH-06 | Setiap kartu menampilkan nilai utama, satuan, dan waktu update. | `app.js:183-222` |
@@ -473,7 +473,7 @@ Catatan kompromi: token JWT disimpan di `localStorage` untuk kesederhanaan versi
 |---|---|---|
 | NFR-UX-01 | Informasi terbaru di atas, tanpa perlu scroll. | `docs/design.md` bagian 21 |
 | NFR-UX-02 | Nilai kartu lebih besar dan tebal daripada label. | `docs/design.md` bagian 14 |
-| NFR-UX-03 | Status menggunakan teks dan indikator visual, tidak hanya warna. | `docs/design.md` bagian 4 |
+| NFR-UX-03 | Teks tidak boleh mengandalkan warna saja untuk menyampaikan arti. | `docs/design.md` bagian 4 |
 | NFR-UX-04 | Bahasa antarmuka Indonesia (`lang="id"`). | `index.html:2` |
 | NFR-UX-05 | Tautan "Lewati ke konten utama" tersedia untuk navigasi keyboard. | `index.html:14` |
 | NFR-UX-06 | Grafik memiliki `role="img"` dan `aria-label`. | `index.html:200` |
@@ -577,8 +577,6 @@ Warna dominan: putih dan hijau. Warna grafik: N `#2F7D4A`, P `#C77D0A`, K `#2A6F
 
 | State | Tampilan |
 |---|---|
-| Online | `● Online` |
-| Offline | `● Offline` |
 | Loading | Teks "Memuat data..." dan placeholder sederhana |
 | Empty | "Belum ada data pengukuran." dan "Belum terdapat riwayat pengukuran." |
 | Error | "Gagal memuat data." dengan tombol "Coba Lagi" |
@@ -691,7 +689,7 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 
 | Aspek | `docs/design.md` | Implementasi saat ini |
 |---|---|---|
-| Header | Device ID dan status perangkat | Hanya status, waktu update, tombol refresh (device ID sengaja dihilangkan) |
+| Header | Device ID dan status perangkat | Hanya nama/logo, pemilih lahan, waktu update, tombol Keluar (device ID dan status perangkat dihilangkan) |
 | Tabel riwayat | Kolom ID | Tidak ada kolom ID |
 | Tabel riwayat | Kolom Kesuburan | Ada |
 | Kartu | 8 kartu | 8 kartu (sesuai) |
@@ -728,7 +726,7 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 | ID | Risiko | Dampak | Mitigasi yang sudah ada | Mitigasi yang direncanakan |
 |---|---|---|---|---|
 | R-01 | API key bocor dari firmware ESP32 | Data palsu dapat masuk | Key di `.env` dan header `x-api-key` | Rotasi key, pertimbangkan key per perangkat |
-| R-02 | Koneksi internet lahan terputus | Data tidak terkirim, status Offline | Status Offline di dashboard | Buffer lokal di ESP32 |
+| R-02 | Koneksi internet lahan terputus | Data tidak terkirim | Waktu pembaruan terakhir berhenti bertambah | Buffer lokal di ESP32 |
 | R-03 | Model AI salah klasifikasi | Rekomendasi pemupukan keliru | Tidak ada | Validasi model dan kalibrasi sensor |
 | R-04 | Sensor tidak terkalibrasi | Nilai tidak akurat | Tidak ada | Prosedur kalibrasi berkala |
 | R-05 | Supabase atau CDN tidak tersedia | Dashboard atau API gagal | Pesan error di dashboard | Fallback Chart.js lokal |
@@ -775,7 +773,6 @@ Grafik mengikuti lebar kontainer. Tabel di-scroll horizontal pada layar kecil. F
 | K (Potassium) | Unsur hara kalium, satuan mg/kg |
 | EC | Electrical conductivity, daya hantar listrik tanah, satuan mS/cm |
 | Kesuburan | Klasifikasi tingkat kesuburan tanah: Rendah, Sedang, Tinggi |
-| Online/Offline | Status perangkat berdasarkan waktu data terakhir |
 | API key | Kunci rahasia untuk autentikasi perangkat |
 | JWT | JSON Web Token, token bertanda tangan sebagai bukti sesi login |
 | bcrypt | Algoritma hash password satu arah |
