@@ -681,22 +681,15 @@
     var fragment = document.createDocumentFragment();
     rows.forEach(function (row) {
       var tr = document.createElement("tr");
-      var cells = [
-        { text: formatStamp(parseTimestamp(row.timestamp)) }
-      ];
-      cells.forEach(function (cell) {
-        var td = document.createElement("td");
-        td.textContent = cell.text;
-        tr.appendChild(td);
-      });
       tr.appendChild(sourceCell(row.data_source));
       [
-        { text: formatValue(row.ph, 1) },
-        { text: formatValue(row.temperature, 1) },
-        { text: formatValue(row.moisture, 1) },
+        { text: formatStamp(parseTimestamp(row.timestamp)) },
         { text: formatValue(row.nitrogen, 0) },
         { text: formatValue(row.phosphorus, 0) },
         { text: formatValue(row.potassium, 0) },
+        { text: formatValue(row.ph, 1) },
+        { text: formatValue(row.moisture, 1) },
+        { text: formatValue(row.temperature, 1) },
         { text: formatValue(row.ec, 2) }
       ].forEach(function (cell) {
         var td = document.createElement("td");
