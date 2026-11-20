@@ -281,6 +281,7 @@ app.use((error, req, res, next) => {
 | V1 | `x-api-key` sama dengan `API_KEY` | `401 Unauthorized` |
 | V2 | 10 field wajib ada: `timestamp`, `ph`, `temperature`, `moisture`, `nitrogen`, `phosphorus`, `potassium`, `ec`, `classification`, `recommendation` | `400 Invalid or incomplete data` |
 | V3 | 7 field numerik bertipe `number` dan finite | `400 <field> must be a valid number` |
+| V4d | `data_source` opsional; bila dikirim harus `online` atau `sync` | `400 data_source harus online atau sync` |
 
 Yang perlu diperhatikan pada V2: pemeriksaan memakai `undefined`, bukan sifat "falsy". Nilai `0` itu sah (kelembapan 0%, EC 0 mS/cm), jadi jangan ditolak.
 

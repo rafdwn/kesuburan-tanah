@@ -12,6 +12,8 @@ const db = {
     const q = {
       select() { return q; },
       eq(k, v) { filters.push(r => r[k] === v); return q; },
+      gte(k, v) { filters.push(r => String(r[k]) >= String(v)); return q; },
+      lte(k, v) { filters.push(r => String(r[k]) <= String(v)); return q; },
       order() { return q; },
       limit(n) { cap = n; return q; },
       insert(values) { insert = values; return q; },
@@ -63,7 +65,9 @@ const server = app.listen(0, '127.0.0.1', async () => {
     await call('/api/lahan/99/aktif', 404, petani, 'PUT');
     await call('/api/lahan/1/aktif', 200, petani, 'PUT');
     await call('/api/soil', 201, null, 'POST', body, true);
-    await call('/api/soil', 201, null, 'POST', body, true);
+    // Kiriman ulang dengan payload identik kini dikenali sebagai duplikat (200).
+    await call('/api/soil', 200, null, 'POST', body, true);
+    assert.equal(rows.length, 1);
     assert.equal(rows[0].land_id, 1);
     const farmer = await call('/api/soil?limit=200', 200, petani);
     assert.equal(farmer.data.length, 1);
@@ -74,9 +78,11 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert.equal(farmer.data[0].nitrogen, 10);
     assert.equal(farmer.data[0].temperature, 28);
     assert.equal(farmer.data[0].timestamp, undefined);
+    assert.equal(farmer.data[0].data_source, undefined);
     const full = await call('/api/soil?land_id=1', 200, penyuluh);
-    assert.equal(full.data.length, 2);
+    assert.equal(full.data.length, 1);
     assert.equal(full.data[0].nitrogen, 10);
+    assert.equal(full.data[0].data_source, 'online');
     assert.equal((await call('/api/soil?land_id=3', 200, penyuluh)).data.length, 0);
     assert.equal(lands[0].is_active, true);
     await call('/api/soil', 400, penyuluh);
@@ -84,6 +90,27 @@ const server = app.listen(0, '127.0.0.1', async () => {
     await call('/api/lahan/2/aktif', 200, petani, 'PUT');
     await call('/api/soil', 201, null, 'POST', body, true);
     assert.equal(rows[0].land_id, 2);
+
+    // data_source: validasi, default online untuk perangkat lama, dan anti-duplikat.
+    // Timestamp digeser ke menit lampau supaya tidak bertabrakan dengan menit kiriman sebelumnya.
+    const menitLampau = (n) => new Date(Date.now() - n * 60000).toISOString();
+    const source = { ...body, timestamp: menitLampau(5), data_source: 'online' };
+    await call('/api/soil', 201, null, 'POST', source, true);
+    assert.equal(rows[0].data_source, 'online');
+    const before = rows.length;
+    const ulang = await call('/api/soil', 200, null, 'POST', source, true);
+    assert.equal(ulang.message, 'Data sudah tersimpan');
+    assert.equal(rows.length, before);
+    // Presisi milidetik yang bergeser dalam menit yang sama tetap dianggap duplikat.
+    const shifted = { ...source, timestamp: new Date(Date.parse(source.timestamp) + 1000).toISOString() };
+    await call('/api/soil', 200, null, 'POST', shifted, true);
+    assert.equal(rows.length, before);
+    const legacySource = { ...body, timestamp: menitLampau(6) };
+    await call('/api/soil', 201, null, 'POST', legacySource, true);
+    assert.equal(rows[0].data_source, 'online');
+    await call('/api/soil', 201, null, 'POST', { ...legacySource, data_source: 'sync' }, true);
+    assert.equal(rows[0].data_source, 'sync');
+    await call('/api/soil', 400, null, 'POST', { ...body, timestamp: menitLampau(7), data_source: 'manual' }, true);
     await call('/api/soil', 401, null, 'POST', body);
     await call('/api/soil', 400, null, 'POST', { ...body, ph: '6' }, true);
     console.log(`${checks} HTTP checks passed (database stub; no live database writes).`);

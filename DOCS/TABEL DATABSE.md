@@ -49,8 +49,15 @@ recommendation (text, boleh kosong)
 
 land_id (int8, NOT NULL, foreign key ke lahan.id)
 
+created_at (timestamptz, terisi otomatis saat baris masuk)
+
+data_source (text, NOT NULL, default 'online'; isi: online atau sync; dijaga constraint kesuburan_tanah_data_source_check)
+
 
 Catatan =
 - Data lama diarahkan ke Lahan A (id = 1).
 - payload ESP32 tidak berisi land_id; server mengisi land_id dari lahan yang sedang aktif.
 - Fungsi set_lahan_aktif(target_id) dibuat lewat scripts/migrasi-lahan.sql.
+- data_source: online = dikirim langsung, sync = hasil sinkronisasi dari SPIFFS. Kolom dibuat lewat scripts/migrasi-data-source.sql; baris lama otomatis bernilai online.
+- Server menolak duplikat kiriman ulang: lahan + data_source yang sama dalam menit yang sama tidak disimpan dua kali (dibalas 200, bukan 201).
+- created_at hanya disimpan untuk audit; belum dipakai API maupun dashboard.

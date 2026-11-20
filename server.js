@@ -25,7 +25,7 @@ const LAHAN_TABLE = "lahan";
 const ROLES = ["petani", "penyuluh"];
 
 // device -> kolom database, dipakai saat insert
-const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, classification, recommendation }) => ({
+const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, classification, recommendation, data_source }) => ({
   ph,
   temp: temperature,
   hum: moisture,
@@ -34,7 +34,8 @@ const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, 
   k: potassium,
   ec,
   ai_label: classification,
-  recommendation
+  recommendation,
+  data_source: data_source || "online"
 });
 
 // kolom database -> device, dipakai untuk semua respons
@@ -48,7 +49,9 @@ const toApi = (row) => ({
   potassium: row.k,
   ec: row.ec,
   classification: row.ai_label,
-  recommendation: row.recommendation
+  recommendation: row.recommendation,
+  // Data lama (sebelum kolom ini ada) dianggap online.
+  data_source: row.data_source || "online"
 });
 
 // Petani menerima hasil klasifikasi, rekomendasi, dan nilai sensor terbaru.
@@ -79,6 +82,7 @@ const RANGE = {
   ec: [0, 1000]
 };
 const TEXT_LIMITS = { classification: 32, recommendation: 300 };
+const DATA_SOURCES = ["online", "sync"];
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
 const MAX_FUTURE_MS = 10 * 60 * 1000; // 10 menit
 
@@ -317,6 +321,12 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
     return res.status(400).json({ success: false, message: "timestamp bukan tanggal yang sah" });
   }
 
+  // V4d: data_source opsional; perangkat lama tanpa field ini dianggap online.
+  if (body.data_source !== undefined && !DATA_SOURCES.includes(body.data_source)) {
+    return res.status(400).json({ success: false, message: "data_source harus online atau sync" });
+  }
+  const dataSource = body.data_source || "online";
+
   const umur = Date.now() - Date.parse(body.timestamp);
   if (umur > MAX_AGE_MS || umur < -MAX_FUTURE_MS) {
     return res.status(400).json({ success: false, message: "timestamp di luar rentang wajar" });
@@ -334,9 +344,34 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
     return res.status(400).json({ success: false, message: "Belum ada lahan aktif" });
   }
 
+  // Idempotensi untuk kiriman ulang dari SPIFFS: kombinasi lahan + sumber data
+  // dalam menit yang sama tidak disimpan dua kali. Rentang menit dipakai karena
+  // perangkat membentuk ulang timestamp (presisi milidetik bisa bergeser).
+  // Balasan 200 (bukan 201) dipakai perangkat sebagai tanda sudah tersimpan.
+  const waktuUkur = Date.parse(body.timestamp);
+  const awalMenit = new Date(Math.floor(waktuUkur / 60000) * 60000).toISOString();
+  const akhirMenit = new Date(Math.floor(waktuUkur / 60000) * 60000 + 59999).toISOString();
+  const { data: duplikat, error: duplikatError } = await supabase
+    .from(TABLE)
+    .select("id")
+    .eq("land_id", lahanAktif.id)
+    .eq("data_source", dataSource)
+    .gte("timestamp", awalMenit)
+    .lte("timestamp", akhirMenit)
+    .limit(1);
+
+  if (duplikatError) {
+    console.error("Supabase error:", duplikatError);
+    return res.status(500).json({ success: false, message: "Failed to save data" });
+  }
+
+  if (duplikat && duplikat.length) {
+    return res.status(200).json({ success: true, message: "Data sudah tersimpan", data: [] });
+  }
+
   const { data, error } = await supabase
     .from(TABLE)
-    .insert([{ timestamp: body.timestamp, land_id: lahanAktif.id, ...toDb(body) }])
+    .insert([{ timestamp: body.timestamp, land_id: lahanAktif.id, ...toDb({ ...body, data_source: dataSource }) }])
     .select();
 
   if (error) {

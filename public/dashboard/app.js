@@ -657,6 +657,18 @@
 
   function destroyChart() { if (chart) { chart.destroy(); chart = null; } }
 
+  // Kolom "Sumber Data": nilai dari API; data lama tanpa field ini dianggap online.
+  function sourceCell(value) {
+    var source = value === "sync" ? "sync" : "online";
+    var td = document.createElement("td");
+    var badge = document.createElement("span");
+    badge.className = "badge-source";
+    badge.dataset.source = source;
+    badge.textContent = source === "sync" ? "SYNC" : "ONLINE";
+    td.appendChild(badge);
+    return td;
+  }
+
   function renderHistory(rows) {
     var body = els.historyBody;
     var note = els.historyNote;
@@ -679,6 +691,7 @@
         { text: formatValue(row.potassium, 0) },
         { text: formatValue(row.ec, 2) }
       ];
+      tr.appendChild(sourceCell(row.data_source));
       cells.forEach(function (cell) {
         var td = document.createElement("td");
         td.textContent = cell.text;

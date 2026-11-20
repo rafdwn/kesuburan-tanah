@@ -1006,6 +1006,162 @@
             },
             "description": "Membuktikan nilai 0 tidak dianggap field kosong."
           }
+        },
+        {
+          "name": "3j. data_source = sync (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201 — tersimpan\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"data_source = sync\", function () {",
+                  "  pm.expect(pm.response.json().data[0].data_source).to.eql(\"sync\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timestamp\": \"{{ts}}\",\n  \"ph\": 6.2,\n  \"temperature\": 29.4,\n  \"moisture\": 48.5,\n  \"nitrogen\": 35,\n  \"phosphorus\": 18,\n  \"potassium\": 24,\n  \"ec\": 0.82,\n  \"classification\": \"Sedang\",\n  \"recommendation\": \"Pemupukan sesuai kebutuhan tanah.\",\n  \"data_source\": \"sync\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/soil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ]
+            }
+          }
+        },
+        {
+          "name": "3k. Kirim ulang payload sama (200, tidak duplikat)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200 — sudah tersimpan\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"pesan data sudah tersimpan\", function () {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Data sudah tersimpan\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timestamp\": \"{{ts}}\",\n  \"ph\": 6.2,\n  \"temperature\": 29.4,\n  \"moisture\": 48.5,\n  \"nitrogen\": 35,\n  \"phosphorus\": 18,\n  \"potassium\": 24,\n  \"ec\": 0.82,\n  \"classification\": \"Sedang\",\n  \"recommendation\": \"Pemupukan sesuai kebutuhan tanah.\",\n  \"data_source\": \"sync\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/soil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ]
+            }
+          }
+        },
+        {
+          "name": "3l. data_source tidak dikenal (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400 — data_source ditolak\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timestamp\": \"{{ts}}\",\n  \"ph\": 6.2,\n  \"temperature\": 29.4,\n  \"moisture\": 48.5,\n  \"nitrogen\": 35,\n  \"phosphorus\": 18,\n  \"potassium\": 24,\n  \"ec\": 0.82,\n  \"classification\": \"Sedang\",\n  \"recommendation\": \"Pemupukan sesuai kebutuhan tanah.\",\n  \"data_source\": \"manual\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/soil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "soil"
+              ]
+            }
+          }
         }
       ]
     },

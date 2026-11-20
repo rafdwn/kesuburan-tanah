@@ -743,6 +743,28 @@ td[data-level="low"] {
   font-weight: 600;
 }
 
+.badge-source {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.badge-source[data-source="online"] {
+  color: var(--success-strong);
+  background: var(--success-tint);
+  border-color: var(--primary-line);
+}
+
+.badge-source[data-source="sync"] {
+  color: #1E5A8A;
+  background: #E4EFF9;
+  border-color: #C6DDF2;
+}
+
 .table-note {
   padding: 18px 4px;
   font-size: 13px;
