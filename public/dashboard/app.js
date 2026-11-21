@@ -66,6 +66,7 @@
     landSelect: document.getElementById("landSelect"),
     landPickerLabel: document.getElementById("landPickerLabel"),
     landBanner: document.getElementById("landBanner"),
+    landLoading: document.getElementById("landLoading"),
     latestPanel: document.getElementById("latestPanel"),
     latestNote: document.getElementById("latestNote")
   };
@@ -250,6 +251,12 @@
     banner.hidden = false;
   }
 
+  // Penyuluh memuat data setelah ganti lahan, jadi indikator lahan ditutup di sini.
+  function setLandLoading(active) {
+    if (!els.landLoading) return;
+    els.landLoading.hidden = !active;
+  }
+
   // Penyuluh: pilihan lahan hanya mengubah data yang ditampilkan.
   // Petani: pilihan lahan menentukan tujuan penyimpanan data alat.
   function handleLandChange() {
@@ -260,11 +267,14 @@
       state.landId = id;
       localStorage.setItem(LAND_KEY, String(id));
       resetView();
+      setLandLoading(true);
+      els.landSelect.disabled = true;
       loadData();
       return;
     }
 
     els.landSelect.disabled = true;
+    setLandLoading(true);
     fetch(LAHAN_URL + "/" + id + "/aktif", {
       method: "PUT",
       headers: { Accept: "application/json", Authorization: "Bearer " + getToken() }
@@ -301,6 +311,7 @@
         }
       })
       .finally(function () {
+        setLandLoading(false);
         els.landSelect.disabled = state.lands.length === 0;
       });
   }
@@ -745,8 +756,11 @@
       setError(false);
       return;
     }
-    if (!isPetani() && !state.landId) return;
-
+    if (!isPetani() && !state.landId) {
+      setLandLoading(false);
+      els.landSelect.disabled = state.lands.length === 0;
+      return;
+    }
     if (isFetching) return;
     isFetching = true;
     setLoading(true);
@@ -787,6 +801,11 @@
       .finally(function () {
         isFetching = false;
         setLoading(false);
+        // Penyuluh memuat data setelah ganti lahan; petani ditutup oleh handleLandChange.
+        if (!isPetani()) {
+          setLandLoading(false);
+          els.landSelect.disabled = state.lands.length === 0;
+        }
       });
   }
 

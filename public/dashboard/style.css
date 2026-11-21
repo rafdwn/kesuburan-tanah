@@ -214,6 +214,34 @@ h1, h2, p {
   color: var(--warn-strong);
 }
 
+.land-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.land-loading[hidden] {
+  display: none;
+}
+
+.land-loading-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary-line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .land-loading-spinner {
+    animation: none;
+  }
+}
+
 .topbar-buttons {
   display: flex;
   align-items: center;
