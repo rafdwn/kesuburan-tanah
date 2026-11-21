@@ -345,19 +345,16 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
   }
 
   // Idempotensi untuk kiriman ulang dari SPIFFS: kombinasi lahan + sumber data
-  // dalam menit yang sama tidak disimpan dua kali. Rentang menit dipakai karena
-  // perangkat membentuk ulang timestamp (presisi milidetik bisa bergeser).
+  // dengan timestamp yang sama persis (sampai milidetik) tidak disimpan dua kali.
+  // Pencocokan persis dipakai supaya pengukuran berbeda dalam menit yang sama
+  // tetap masuk walau nilai sensornya kebetulan identik.
   // Balasan 200 (bukan 201) dipakai perangkat sebagai tanda sudah tersimpan.
-  const waktuUkur = Date.parse(body.timestamp);
-  const awalMenit = new Date(Math.floor(waktuUkur / 60000) * 60000).toISOString();
-  const akhirMenit = new Date(Math.floor(waktuUkur / 60000) * 60000 + 59999).toISOString();
   const { data: duplikat, error: duplikatError } = await supabase
     .from(TABLE)
     .select("id")
     .eq("land_id", lahanAktif.id)
     .eq("data_source", dataSource)
-    .gte("timestamp", awalMenit)
-    .lte("timestamp", akhirMenit)
+    .eq("timestamp", new Date(Date.parse(body.timestamp)).toISOString())
     .limit(1);
 
   if (duplikatError) {

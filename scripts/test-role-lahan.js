@@ -101,10 +101,15 @@ const server = app.listen(0, '127.0.0.1', async () => {
     const ulang = await call('/api/soil', 200, null, 'POST', source, true);
     assert.equal(ulang.message, 'Data sudah tersimpan');
     assert.equal(rows.length, before);
-    // Presisi milidetik yang bergeser dalam menit yang sama tetap dianggap duplikat.
-    const shifted = { ...source, timestamp: new Date(Date.parse(source.timestamp) + 1000).toISOString() };
-    await call('/api/soil', 200, null, 'POST', shifted, true);
-    assert.equal(rows.length, before);
+    // Milidetik berbeda = pengukuran baru, walau nilai sensor identik dan menitnya sama.
+    const geser = (ms) => ({ ...source, timestamp: new Date(Date.parse(source.timestamp) + ms).toISOString() });
+    await call('/api/soil', 201, null, 'POST', geser(1000), true);
+    assert.equal(rows.length, before + 1);
+    await call('/api/soil', 201, null, 'POST', geser(15000), true);
+    assert.equal(rows.length, before + 2);
+    // Milidetik sama persis = kiriman ulang, tidak disimpan lagi.
+    await call('/api/soil', 200, null, 'POST', geser(15000), true);
+    assert.equal(rows.length, before + 2);
     const legacySource = { ...body, timestamp: menitLampau(6) };
     await call('/api/soil', 201, null, 'POST', legacySource, true);
     assert.equal(rows[0].data_source, 'online');

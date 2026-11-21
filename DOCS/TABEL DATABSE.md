@@ -59,5 +59,5 @@ Catatan =
 - payload ESP32 tidak berisi land_id; server mengisi land_id dari lahan yang sedang aktif.
 - Fungsi set_lahan_aktif(target_id) dibuat lewat scripts/migrasi-lahan.sql.
 - data_source: online = dikirim langsung, sync = hasil sinkronisasi dari SPIFFS. Kolom dibuat lewat scripts/migrasi-data-source.sql; baris lama otomatis bernilai online.
-- Server menolak duplikat kiriman ulang: lahan + data_source yang sama dalam menit yang sama tidak disimpan dua kali (dibalas 200, bukan 201).
+- Server menolak duplikat kiriman ulang: lahan + data_source dengan timestamp yang sama persis (sampai milidetik) tidak disimpan dua kali (dibalas 200, bukan 201). Pengukuran berbeda dalam menit yang sama tetap masuk walau nilai sensornya identik.
 - created_at hanya disimpan untuk audit; belum dipakai API maupun dashboard.
