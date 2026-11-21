@@ -74,6 +74,8 @@
   var chart = null;
   var hasRendered = false;
   var isFetching = false;
+  var pendingLoad = null;
+  var landLoadSeq = 0;
   var prevValues = {};
   var pollTimer = null;
 
@@ -263,13 +265,22 @@
     var id = Number(els.landSelect.value);
     if (!Number.isInteger(id) || id < 1) return;
 
+    // Nomor urut ganti lahan: penutup indikator dari perubahan lama tidak boleh
+    // mematikan indikator milik perubahan yang lebih baru.
+    var seq = ++landLoadSeq;
+
     if (!isPetani()) {
       state.landId = id;
       localStorage.setItem(LAND_KEY, String(id));
       resetView();
       setLandLoading(true);
       els.landSelect.disabled = true;
-      loadData();
+      // Indikator ditutup hanya setelah data lahan baru benar-benar tampil.
+      loadData().finally(function () {
+        if (seq !== landLoadSeq) return;
+        setLandLoading(false);
+        els.landSelect.disabled = state.lands.length === 0;
+      });
       return;
     }
 
@@ -299,7 +310,8 @@
         renderLandOptions();
         updateLandBanner();
         resetView();
-        loadData();
+        // Spinner baru ditutup setelah data lahan baru tampil (lihat .finally).
+        return loadData();
       })
       .catch(function (error) {
         console.error("Gagal memilih lahan:", error);
@@ -311,6 +323,7 @@
         }
       })
       .finally(function () {
+        if (seq !== landLoadSeq) return;
         setLandLoading(false);
         els.landSelect.disabled = state.lands.length === 0;
       });
@@ -748,20 +761,22 @@
 
   function loadData() {
     var token = getToken();
-    if (!token) { showLogin(); return; }
+    if (!token) { showLogin(); return Promise.resolve(); }
 
     // Petani: data lahan aktif. Penyuluh: lahan yang dipilih di dropdown.
     if (isPetani() && !state.activeLand) {
       render([]);
       setError(false);
-      return;
+      return Promise.resolve();
     }
     if (!isPetani() && !state.landId) {
       setLandLoading(false);
       els.landSelect.disabled = state.lands.length === 0;
-      return;
+      return Promise.resolve();
     }
-    if (isFetching) return;
+    // Masih ada permintaan berjalan (mis. polling): tunggu dulu, lalu muat ulang.
+    if (isFetching) return pendingLoad.then(function () { return loadData(); });
+
     isFetching = true;
     setLoading(true);
 
@@ -770,7 +785,7 @@
       ? SOIL_URL
       : SOIL_URL + "?land_id=" + encodeURIComponent(state.landId) + "&limit=" + encodeURIComponent(limit);
 
-    fetch(url, {
+    pendingLoad = fetch(url, {
       headers: { Accept: "application/json", Authorization: "Bearer " + token }
     })
       .then(function (response) {
@@ -801,12 +816,11 @@
       .finally(function () {
         isFetching = false;
         setLoading(false);
-        // Penyuluh memuat data setelah ganti lahan; petani ditutup oleh handleLandChange.
-        if (!isPetani()) {
-          setLandLoading(false);
-          els.landSelect.disabled = state.lands.length === 0;
-        }
       });
+
+    // Pengganti ganti lahan menutup indikatornya sendiri setelah promise ini
+    // selesai, sehingga spinner hilang bersamaan dengan data baru tampil.
+    return pendingLoad;
   }
 
   function resetView() {
