@@ -713,8 +713,8 @@
         { text: formatValue(row.potassium, 0) },
         { text: formatValue(row.ph, 1) },
         { text: formatValue(row.moisture, 1) },
-        { text: formatValue(row.temperature, 1) },
-        { text: formatValue(row.ec, 2) }
+        { text: formatValue(row.temperature, 1) + " \u00B0C" },
+        { text: formatValue(row.ec, 2) + " \u00B5S/cm" }
       ].forEach(function (cell) {
         var td = document.createElement("td");
         td.textContent = cell.text;
