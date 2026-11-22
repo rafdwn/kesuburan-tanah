@@ -7,7 +7,7 @@
   var LOGIN_URL = "/api/login";
   var SOIL_URL = "/api/soil";
   var LAHAN_URL = "/api/lahan";
-  var REFRESH_MS = 5000;  // 5 detik
+  var REFRESH_MS = 2000;  // 2 detik
   var CHART_POINTS = 40;
 
   var CARD_PARAMS = [
