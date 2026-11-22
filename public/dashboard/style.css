@@ -898,6 +898,7 @@ body[data-role="petani"] .meta-divider,
 body[data-role="petani"] .card[data-param]:not(.card-fertility),
 body[data-role="petani"] .chart-panel,
 body[data-role="petani"] #riwayat,
+body[data-role="petani"] #sensorCards,
 body[data-role="petani"] .card-meta {
   display: none;
 }
