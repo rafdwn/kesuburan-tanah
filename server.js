@@ -278,7 +278,46 @@ app.put("/api/lahan/:id/aktif", authenticateUser, requireRole("petani"), async (
   }
 });
 
-app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
+// Pengukuran QoS: catat waktu request masuk dan estimasi one-way delay
+// dibanding header X-QoS-Sent-At dari perangkat. Dipasang sebelum rate limit
+// dan autentikasi agar waktu penerimaan diukur di pintu masuk endpoint.
+const captureQosArrival = (req, res, next) => {
+  // Catat waktu ketika request memasuki middleware backend.
+  const receivedMs = Date.now();
+
+  // Konversi waktu penerimaan menjadi ISO 8601 UTC.
+  const receivedAt = new Date(receivedMs).toISOString();
+
+  // Kirim waktu penerimaan backend kepada ESP32.
+  res.setHeader("X-QoS-Received-At", receivedAt);
+
+  // Ambil waktu pengiriman dari header ESP32.
+  const sentAt = req.get("X-QoS-Sent-At");
+
+  if (sentAt) {
+    const sentMs = Date.parse(sentAt);
+
+    if (Number.isFinite(sentMs)) {
+      // Hitung estimasi one-way delay.
+      const delayMs = receivedMs - sentMs;
+
+      // Kirim estimasi delay kepada ESP32.
+      res.setHeader("X-QoS-Delay-Ms", String(delayMs));
+
+      console.log(
+        `[QoS] send=${sentAt} received=${receivedAt} estimated_one_way_ms=${delayMs}`
+      );
+    } else {
+      console.warn(`[QoS] Invalid X-QoS-Sent-At: ${sentAt}`);
+    }
+  } else {
+    console.warn("[QoS] Header X-QoS-Sent-At tidak ditemukan");
+  }
+
+  next();
+};
+
+app.post("/api/soil", captureQosArrival, soilLimiter, authenticateApiKey, async (req, res) => {
   const body = req.body || {};
 
   // V2: semua field wajib ada. Nilai 0 tetap sah, jadi jangan pakai cek falsy.
