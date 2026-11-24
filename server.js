@@ -86,6 +86,10 @@ const DATA_SOURCES = ["online", "sync"];
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
 const MAX_FUTURE_MS = 10 * 60 * 1000; // 10 menit
 
+// Kolom yang dibutuhkan toApi/toPetaniApi + id untuk pengurutan.
+// Select eksplisit supaya Supabase tidak mengirim kolom yang tak terpakai.
+const SOIL_COLUMNS = "id, timestamp, ph, temp, hum, n, p, k, ec, ai_label, recommendation, data_source";
+
 // Perbandingan waktu tetap, supaya panjang/isi kunci tidak bocor lewat timing.
 const safeEqual = (a, b) => {
   const A = Buffer.from(String(a ?? ""));
@@ -194,10 +198,12 @@ const authenticateUser = (req, res, next) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
 
-  if (!token || !process.env.JWT_SECRET) {
-    if (!process.env.JWT_SECRET) {
-      console.error("JWT_SECRET belum diset; request dashboard ditolak.");
-    }
+  if (!token) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    console.error("JWT_SECRET belum diset; request dashboard ditolak.");
     return res.status(401).json({ success: false, message: "Unauthorized" });
   }
 
@@ -278,60 +284,63 @@ app.put("/api/lahan/:id/aktif", authenticateUser, requireRole("petani"), async (
   }
 });
 
-app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
-  const body = req.body || {};
-
+// Validasi body POST /api/soil (aturan V2–V4, lihat DOCS/IMPLEMENTASI-KEAMANAN.md).
+// Mengembalikan pesan error untuk klien, atau null jika semua nilai sah.
+const validateSensorBody = (body) => {
   // V2: semua field wajib ada. Nilai 0 tetap sah, jadi jangan pakai cek falsy.
   const lengkap = REQUIRED_FIELDS.every((f) => body[f] !== undefined && body[f] !== null && body[f] !== "");
-  if (!lengkap) {
-    return res.status(400).json({ success: false, message: "Invalid or incomplete data" });
-  }
+  if (!lengkap) return "Invalid or incomplete data";
 
   // V3: field numerik harus bertipe number dan finite. String angka ditolak.
   for (const field of NUMERIC_FIELDS) {
     if (typeof body[field] !== "number" || !Number.isFinite(body[field])) {
-      return res.status(400).json({ success: false, message: `${field} must be a valid number` });
+      return `${field} must be a valid number`;
     }
   }
 
   // V4a: rentang nilai sensor.
   for (const [field, [min, max]] of Object.entries(RANGE)) {
     if (body[field] < min || body[field] > max) {
-      return res.status(400).json({
-        success: false,
-        message: `${field} must be between ${min} and ${max}`
-      });
+      return `${field} must be between ${min} and ${max}`;
     }
   }
 
   // V4b: classification dan recommendation harus teks dengan panjang wajar.
   for (const [field, max] of Object.entries(TEXT_LIMITS)) {
     if (typeof body[field] !== "string") {
-      return res.status(400).json({ success: false, message: `${field} must be a valid text` });
+      return `${field} must be a valid text`;
     }
     if (body[field].length > max) {
-      return res.status(400).json({
-        success: false,
-        message: `${field} must be at most ${max} characters`
-      });
+      return `${field} must be at most ${max} characters`;
     }
   }
 
   // V4c: timestamp harus tanggal sah dan masuk akal.
   if (typeof body.timestamp !== "string" || Number.isNaN(Date.parse(body.timestamp))) {
-    return res.status(400).json({ success: false, message: "timestamp bukan tanggal yang sah" });
+    return "timestamp bukan tanggal yang sah";
   }
 
   // V4d: data_source opsional; perangkat lama tanpa field ini dianggap online.
   if (body.data_source !== undefined && !DATA_SOURCES.includes(body.data_source)) {
-    return res.status(400).json({ success: false, message: "data_source harus online atau sync" });
+    return "data_source harus online atau sync";
   }
-  const dataSource = body.data_source || "online";
 
   const umur = Date.now() - Date.parse(body.timestamp);
   if (umur > MAX_AGE_MS || umur < -MAX_FUTURE_MS) {
-    return res.status(400).json({ success: false, message: "timestamp di luar rentang wajar" });
+    return "timestamp di luar rentang wajar";
   }
+
+  return null;
+};
+
+app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
+  const body = req.body || {};
+
+  const errorValidasi = validateSensorBody(body);
+  if (errorValidasi) {
+    return res.status(400).json({ success: false, message: errorValidasi });
+  }
+  const dataSource = body.data_source || "online";
 
   let lahanAktif;
   try {
@@ -370,7 +379,7 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
   const { data, error } = await supabase
     .from(TABLE)
     .insert([{ timestamp: body.timestamp, land_id: lahanAktif.id, ...toDb({ ...body, data_source: dataSource }) }])
-    .select();
+    .select(SOIL_COLUMNS);
 
   if (error) {
     // Detail Supabase hanya ke log server, jangan ke klien.
@@ -383,9 +392,17 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
 
 // Dashboard memakai JWT (Bearer); perangkat memakai x-api-key di POST.
 // Dua kunci tidak bisa saling menggantikan (DOCS/KEAMANAN.md bagian 4.1).
+// Batas jumlah baris riwayat: 1–200, default 200. Petani selalu 1 (lihat handler).
+const DEFAULT_LIMIT = 200;
+const MAX_LIMIT = 200;
+const parseLimit = (raw) => {
+  const n = Number(raw);
+  const value = Number.isFinite(n) ? Math.trunc(n) || DEFAULT_LIMIT : DEFAULT_LIMIT;
+  return Math.max(1, Math.min(value, MAX_LIMIT));
+};
+
 app.get("/api/soil", authenticateUser, async (req, res) => {
-  const requestedLimit = Number(req.query.limit);
-  const limit = isPetani(req.user) ? 1 : Math.max(1, Math.min(Number.isFinite(requestedLimit) ? Math.trunc(requestedLimit) || 200 : 200, 200));
+  const limit = isPetani(req.user) ? 1 : parseLimit(req.query.limit);
 
   try {
     // Petani selalu melihat lahan aktif; penyuluh wajib memilih lahan.
@@ -416,7 +433,7 @@ app.get("/api/soil", authenticateUser, async (req, res) => {
 
     const { data, error } = await supabase
       .from(TABLE)
-      .select("*")
+      .select(SOIL_COLUMNS)
       .eq("land_id", landId)
       .order("timestamp", { ascending: false })
       .order("id", { ascending: false })
