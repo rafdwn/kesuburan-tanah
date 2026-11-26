@@ -10,14 +10,15 @@
   var REFRESH_MS = 2000;  // 2 detik
   var CHART_POINTS = 40;
 
+  // Nilai ditampilkan persis seperti di JSON API (tanpa pembulatan).
   var CARD_PARAMS = [
-    { key: "nitrogen", decimals: 0 },
-    { key: "phosphorus", decimals: 0 },
-    { key: "potassium", decimals: 0 },
-    { key: "ph", decimals: 1 },
-    { key: "temperature", decimals: 1 },
-    { key: "moisture", decimals: 1 },
-    { key: "ec", decimals: 2 }
+    { key: "nitrogen" },
+    { key: "phosphorus" },
+    { key: "potassium" },
+    { key: "ph" },
+    { key: "temperature" },
+    { key: "moisture" },
+    { key: "ec" }
   ];
 
   var SERIES = [
@@ -28,13 +29,13 @@
 
   // Petani: nilai sensor terbaru, urutan sesuai tampilan panel.
   var LATEST_PARAMS = [
-    { key: "nitrogen", decimals: 0 },
-    { key: "phosphorus", decimals: 0 },
-    { key: "potassium", decimals: 0 },
-    { key: "ph", decimals: 1 },
-    { key: "ec", decimals: 2 },
-    { key: "moisture", decimals: 1 },
-    { key: "temperature", decimals: 1 }
+    { key: "nitrogen" },
+    { key: "phosphorus" },
+    { key: "potassium" },
+    { key: "ph" },
+    { key: "ec" },
+    { key: "moisture" },
+    { key: "temperature" }
   ];
 
   var GRID_COLOR = "#E3E9E5";
@@ -395,10 +396,11 @@
     return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }) + " " + formatClock(date);
   }
 
-  function formatValue(value, decimals) {
+  // Tampilkan nilai dari API dengan maksimal 2 desimal; nol di belakang dibuang.
+  function formatValue(value) {
     var number = Number(value);
-    if (!isFinite(number)) return "--";
-    return String(parseFloat(number.toFixed(decimals)));
+    if (!Number.isFinite(number)) return "--";
+    return String(Math.round(number * 100) / 100);
   }
 
   function levelFromClassification(value) {
@@ -581,8 +583,8 @@
   }
 
   // Satu kartu sensor: nilai + meta ("Diperbarui ...") dari data terbaru.
-  function updateCard(key, decimals, latest) {
-    setCardValue(key, latest ? formatValue(latest[key], decimals) : "--");
+  function updateCard(key, latest) {
+    setCardValue(key, latest ? formatValue(latest[key]) : "--");
     var metaEl = document.getElementById("meta-" + key);
     if (!metaEl) return;
     metaEl.textContent = latest
@@ -609,7 +611,7 @@
 
   function renderCards(latest) {
     CARD_PARAMS.forEach(function (param) {
-      updateCard(param.key, param.decimals, latest);
+      updateCard(param.key, latest);
     });
     updateFertilityCard(latest);
   }
@@ -618,7 +620,7 @@
   function renderLatestParams(latest) {
     LATEST_PARAMS.forEach(function (param) {
       var valueEl = document.getElementById("latest-" + param.key);
-      if (valueEl) valueEl.textContent = latest ? formatValue(latest[param.key], param.decimals) : "--";
+      if (valueEl) valueEl.textContent = latest ? formatValue(latest[param.key]) : "--";
     });
     if (els.latestNote) els.latestNote.hidden = !!latest;
   }
@@ -708,13 +710,13 @@
       tr.appendChild(sourceCell(row.data_source));
       [
         { text: formatStamp(parseTimestamp(row.timestamp)) },
-        { text: formatValue(row.nitrogen, 0) },
-        { text: formatValue(row.phosphorus, 0) },
-        { text: formatValue(row.potassium, 0) },
-        { text: formatValue(row.ph, 1) },
-        { text: formatValue(row.moisture, 1) },
-        { text: formatValue(row.temperature, 1) + " \u00B0C" },
-        { text: formatValue(row.ec, 2) + " \u00B5S/cm" }
+        { text: formatValue(row.nitrogen) },
+        { text: formatValue(row.phosphorus) },
+        { text: formatValue(row.potassium) },
+        { text: formatValue(row.ph) },
+        { text: formatValue(row.moisture) },
+        { text: formatValue(row.temperature) + " \u00B0C" },
+        { text: formatValue(row.ec) + " \u00B5S/cm" }
       ].forEach(function (cell) {
         var td = document.createElement("td");
         td.textContent = cell.text;
