@@ -10,15 +10,29 @@
   var REFRESH_MS = 2000;  // 2 detik
   var CHART_POINTS = 40;
 
-  // Nilai ditampilkan persis seperti di JSON API (tanpa pembulatan).
+  // Pembulatan disamakan dengan tampilan LCD (lihat kode ESP32):
+  // N, P, K, EC memakai `(int)` -> dipotong ke bilangan bulat;
+  // pH, kelembapan, suhu memakai `%.1f` -> satu desimal.
+  function truncValue(value) {
+    var number = Number(value);
+    if (!Number.isFinite(number)) return "--";
+    return String(Math.trunc(number));
+  }
+
+  function oneDecimalValue(value) {
+    var number = Number(value);
+    if (!Number.isFinite(number)) return "--";
+    return String(Math.round(number * 10) / 10);
+  }
+
   var CARD_PARAMS = [
-    { key: "nitrogen" },
-    { key: "phosphorus" },
-    { key: "potassium" },
-    { key: "ph" },
-    { key: "temperature" },
-    { key: "moisture" },
-    { key: "ec" }
+    { key: "nitrogen", format: truncValue },
+    { key: "phosphorus", format: truncValue },
+    { key: "potassium", format: truncValue },
+    { key: "ph", format: oneDecimalValue },
+    { key: "temperature", format: oneDecimalValue },
+    { key: "moisture", format: oneDecimalValue },
+    { key: "ec", format: truncValue }
   ];
 
   var SERIES = [
@@ -29,13 +43,13 @@
 
   // Petani: nilai sensor terbaru, urutan sesuai tampilan panel.
   var LATEST_PARAMS = [
-    { key: "nitrogen" },
-    { key: "phosphorus" },
-    { key: "potassium" },
-    { key: "ph" },
-    { key: "ec" },
-    { key: "moisture" },
-    { key: "temperature" }
+    { key: "nitrogen", format: truncValue },
+    { key: "phosphorus", format: truncValue },
+    { key: "potassium", format: truncValue },
+    { key: "ph", format: oneDecimalValue },
+    { key: "ec", format: truncValue },
+    { key: "moisture", format: oneDecimalValue },
+    { key: "temperature", format: oneDecimalValue }
   ];
 
   var GRID_COLOR = "#E3E9E5";
@@ -396,13 +410,6 @@
     return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }) + " " + formatClock(date);
   }
 
-  // Tampilkan nilai dari API dengan maksimal 2 desimal; nol di belakang dibuang.
-  function formatValue(value) {
-    var number = Number(value);
-    if (!Number.isFinite(number)) return "--";
-    return String(Math.round(number * 100) / 100);
-  }
-
   function levelFromClassification(value) {
     var text = String(value || "").toLowerCase();
     if (text.indexOf("tinggi") !== -1 || text.indexOf("high") !== -1) return "high";
@@ -583,8 +590,8 @@
   }
 
   // Satu kartu sensor: nilai + meta ("Diperbarui ...") dari data terbaru.
-  function updateCard(key, latest) {
-    setCardValue(key, latest ? formatValue(latest[key]) : "--");
+  function updateCard(key, format, latest) {
+    setCardValue(key, latest ? format(latest[key]) : "--");
     var metaEl = document.getElementById("meta-" + key);
     if (!metaEl) return;
     metaEl.textContent = latest
@@ -611,7 +618,7 @@
 
   function renderCards(latest) {
     CARD_PARAMS.forEach(function (param) {
-      updateCard(param.key, latest);
+      updateCard(param.key, param.format, latest);
     });
     updateFertilityCard(latest);
   }
@@ -620,7 +627,7 @@
   function renderLatestParams(latest) {
     LATEST_PARAMS.forEach(function (param) {
       var valueEl = document.getElementById("latest-" + param.key);
-      if (valueEl) valueEl.textContent = latest ? formatValue(latest[param.key]) : "--";
+      if (valueEl) valueEl.textContent = latest ? param.format(latest[param.key]) : "--";
     });
     if (els.latestNote) els.latestNote.hidden = !!latest;
   }
@@ -710,13 +717,13 @@
       tr.appendChild(sourceCell(row.data_source));
       [
         { text: formatStamp(parseTimestamp(row.timestamp)) },
-        { text: formatValue(row.nitrogen) },
-        { text: formatValue(row.phosphorus) },
-        { text: formatValue(row.potassium) },
-        { text: formatValue(row.ph) },
-        { text: formatValue(row.moisture) },
-        { text: formatValue(row.temperature) + " \u00B0C" },
-        { text: formatValue(row.ec) + " \u00B5S/cm" }
+        { text: truncValue(row.nitrogen) },
+        { text: truncValue(row.phosphorus) },
+        { text: truncValue(row.potassium) },
+        { text: oneDecimalValue(row.ph) },
+        { text: oneDecimalValue(row.moisture) },
+        { text: oneDecimalValue(row.temperature) + " \u00B0C" },
+        { text: truncValue(row.ec) + " \u00B5S/cm" }
       ].forEach(function (cell) {
         var td = document.createElement("td");
         td.textContent = cell.text;
