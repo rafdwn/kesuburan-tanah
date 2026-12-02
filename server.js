@@ -1,3 +1,25 @@
+// =============================================================================
+// SERVER API MONITORING KESUBURAN TANAH
+//
+// Alur singkat:
+//   ESP32  --(POST /api/soil, header x-api-key)-->  server ini  -->  Supabase
+//   Dashboard --(GET /api/soil, Bearer JWT)------>  server ini  <--  Supabase
+//
+// Isi file, berurutan:
+//   1. Setup Express & koneksi Supabase
+//   2. Pemetaan nama kolom database <-> nama field API
+//   3. Aturan validasi data sensor
+//   4. Helper keamanan & rate limit
+//   5. Endpoint login (bcrypt + JWT)
+//   6. Middleware autentikasi (API key perangkat & JWT dashboard)
+//   7. Health check
+//   8. Endpoint lahan
+//   9. Endpoint kirim data sensor (dipakai perangkat)
+//  10. Endpoint baca data sensor (dipakai dashboard)
+//  11. Penanganan error
+//  12. Menjalankan server lokal (di Vercel bagian ini dilewati)
+// =============================================================================
+
 const express = require("express");
 const https = require("https");
 const fs = require("fs");
@@ -8,6 +30,10 @@ const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
 const { createClient } = require("@supabase/supabase-js");
 require("dotenv").config();
+
+// =============================================================================
+// 1. SETUP EXPRESS & KONEKSI SUPABASE
+// =============================================================================
 
 const app = express();
 // Vercel menaruh satu proxy di depan aplikasi. Tanpa ini req.ip selalu IP
@@ -24,7 +50,22 @@ const TABLE = "kesuburan_tanah";
 const LAHAN_TABLE = "lahan";
 const ROLES = ["petani", "penyuluh"];
 
-// device -> kolom database, dipakai saat insert
+// =============================================================================
+// 2. PEMETAAN NAMA KOLOM DATABASE <-> NAMA FIELD API
+//
+// Nama sengaja dibedakan supaya database ringkas dan API mudah dibaca:
+//   database (singkat)      API (deskriptif)
+//   ---------------------   --------------------------
+//   temp                <-> temperature
+//   hum                 <-> moisture
+//   n / p / k           <-> nitrogen / phosphorus / potassium
+//   ai_label            <-> classification
+//   timestamp, ph, ec   <-> (sama, tidak dipetakan)
+//
+// Aturan repo: pemetaan HANYA boleh lewat tiga fungsi di bawah ini.
+// =============================================================================
+
+// Field dari perangkat -> kolom database, dipakai saat insert.
 const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, classification, recommendation, data_source }) => ({
   ph,
   temp: temperature,
@@ -38,7 +79,7 @@ const toDb = ({ ph, temperature, moisture, nitrogen, phosphorus, potassium, ec, 
   data_source: data_source || "online"
 });
 
-// kolom database -> device, dipakai untuk semua respons
+// Kolom database -> field API, dipakai untuk respons penyuluh (data lengkap).
 const toApi = (row) => ({
   timestamp: row.timestamp,
   ph: row.ph,
@@ -70,6 +111,10 @@ const toPetaniApi = (row) => ({
 
 const isPetani = (user) => user?.role === "petani";
 
+// =============================================================================
+// 3. ATURAN VALIDASI DATA SENSOR (dipakai POST /api/soil)
+// =============================================================================
+
 const NUMERIC_FIELDS = ["ph", "temperature", "moisture", "nitrogen", "phosphorus", "potassium", "ec"];
 const REQUIRED_FIELDS = ["timestamp", ...NUMERIC_FIELDS, "classification", "recommendation"];
 const RANGE = {
@@ -90,6 +135,10 @@ const MAX_FUTURE_MS = 10 * 60 * 1000; // 10 menit
 // Select eksplisit supaya Supabase tidak mengirim kolom yang tak terpakai.
 const SOIL_COLUMNS = "id, timestamp, ph, temp, hum, n, p, k, ec, ai_label, recommendation, data_source";
 
+// =============================================================================
+// 4. HELPER KEAMANAN & RATE LIMIT
+// =============================================================================
+
 // Perbandingan waktu tetap, supaya panjang/isi kunci tidak bocor lewat timing.
 const safeEqual = (a, b) => {
   const A = Buffer.from(String(a ?? ""));
@@ -107,6 +156,10 @@ const soilLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: "Terlalu banyak permintaan, coba lagi nanti" }
 });
+
+// =============================================================================
+// 5. ENDPOINT LOGIN (bcrypt + JWT + rate limit)
+// =============================================================================
 
 // --- login dashboard: bcrypt + JWT + rate limit ----------------------------
 // Bentuk respons ({ success, message, token }) sengaja tidak berubah agar
@@ -152,19 +205,20 @@ app.post("/api/login", loginLimiter, async (req, res) => {
     return res.status(500).json({ success: false, message: "Gagal memproses login" });
   }
 
+  // Bandingkan password dengan hash bcrypt di database.
   // Baris lama yang masih plaintext bukan hash bcrypt: perlakukan sebagai
   // tidak cocok (bukan 500). Buat ulang akun lewat scripts/create-user.js.
-  let cocok = false;
+  let passwordCocok = false;
   if (data) {
     try {
-      cocok = await bcrypt.compare(password, data.password);
+      passwordCocok = await bcrypt.compare(password, data.password);
     } catch (err) {
-      cocok = false;
+      passwordCocok = false;
     }
   }
 
   // Username tidak ada dan password salah sengaja dibalas sama.
-  if (!cocok) {
+  if (!passwordCocok) {
     return res.status(401).json({ success: false, message: "Username atau password salah" });
   }
 
@@ -179,6 +233,10 @@ app.post("/api/login", loginLimiter, async (req, res) => {
   );
   res.json({ success: true, message: "Login berhasil", token });
 });
+// =============================================================================
+// 6. MIDDLEWARE AUTENTIKASI
+// =============================================================================
+
 // Fail closed: kalau API_KEY tidak diset, semua request perangkat ditolak.
 const authenticateApiKey = (req, res, next) => {
   if (!process.env.API_KEY) {
@@ -218,9 +276,17 @@ const authenticateUser = (req, res, next) => {
   }
 };
 
+// =============================================================================
+// 7. HEALTH CHECK
+// =============================================================================
+
 app.get("/", (req, res) => {
   res.json({ status: "ok", message: "API Kesuburan Tanah berjalan" });
 });
+
+// =============================================================================
+// 8. ENDPOINT LAHAN
+// =============================================================================
 
 // Role diambil dari JWT, bukan dari permintaan klien.
 const requireRole = (...allowedRoles) => (req, res, next) => {
@@ -284,12 +350,16 @@ app.put("/api/lahan/:id/aktif", authenticateUser, requireRole("petani"), async (
   }
 });
 
+// =============================================================================
+// 9. ENDPOINT KIRIM DATA SENSOR — POST /api/soil (dipakai perangkat ESP32)
+// =============================================================================
+
 // Validasi body POST /api/soil (aturan V2–V4, lihat DOCS/IMPLEMENTASI-KEAMANAN.md).
 // Mengembalikan pesan error untuk klien, atau null jika semua nilai sah.
 const validateSensorBody = (body) => {
   // V2: semua field wajib ada. Nilai 0 tetap sah, jadi jangan pakai cek falsy.
-  const lengkap = REQUIRED_FIELDS.every((f) => body[f] !== undefined && body[f] !== null && body[f] !== "");
-  if (!lengkap) return "Invalid or incomplete data";
+  const semuaFieldAda = REQUIRED_FIELDS.every((f) => body[f] !== undefined && body[f] !== null && body[f] !== "");
+  if (!semuaFieldAda) return "Invalid or incomplete data";
 
   // V3: field numerik harus bertipe number dan finite. String angka ditolak.
   for (const field of NUMERIC_FIELDS) {
@@ -390,15 +460,21 @@ app.post("/api/soil", soilLimiter, authenticateApiKey, async (req, res) => {
   res.status(201).json({ success: true, message: "Data saved successfully", data: data.map(toApi) });
 });
 
+// =============================================================================
+// 10. ENDPOINT BACA DATA SENSOR — GET /api/soil (dipakai dashboard)
+// =============================================================================
+
 // Dashboard memakai JWT (Bearer); perangkat memakai x-api-key di POST.
 // Dua kunci tidak bisa saling menggantikan (DOCS/KEAMANAN.md bagian 4.1).
 // Batas jumlah baris riwayat: 1–200, default 200. Petani selalu 1 (lihat handler).
 const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 200;
+// `limit` boleh dikirim sebagai query string apa pun; bila tidak valid
+// (misal "abc" atau 0) kembali ke DEFAULT_LIMIT, lalu dijepit ke 1–200.
 const parseLimit = (raw) => {
-  const n = Number(raw);
-  const value = Number.isFinite(n) ? Math.trunc(n) || DEFAULT_LIMIT : DEFAULT_LIMIT;
-  return Math.max(1, Math.min(value, MAX_LIMIT));
+  const angka = Number(raw);
+  const nilai = Number.isFinite(angka) ? Math.trunc(angka) || DEFAULT_LIMIT : DEFAULT_LIMIT;
+  return Math.max(1, Math.min(nilai, MAX_LIMIT));
 };
 
 app.get("/api/soil", authenticateUser, async (req, res) => {
@@ -449,6 +525,10 @@ app.get("/api/soil", authenticateUser, async (req, res) => {
   }
 });
 
+// =============================================================================
+// 11. PENANGANAN ERROR
+// =============================================================================
+
 // Body tidak bisa di-parse, terlalu besar, dan error tak terduga berakhir di sini.
 app.use((err, req, res, next) => {
   if (err.type === "entity.parse.failed") {
@@ -465,6 +545,10 @@ app.use((err, req, res, next) => {
     message: status >= 500 ? "Internal server error" : "Invalid JSON body"
   });
 });
+
+// =============================================================================
+// 12. MENJALANKAN SERVER LOKAL (di Vercel bagian ini dilewati)
+// =============================================================================
 
 // Vercel memakai module.exports dan NODE_ENV=production, jadi listen dilewati.
 if (require.main === module && process.env.NODE_ENV !== "production") {
