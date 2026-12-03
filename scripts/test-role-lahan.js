@@ -45,8 +45,12 @@ Module._load = original;
 const server = app.listen(0, '127.0.0.1', async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
   let checks = 0;
+  let ipCounter = 0;
   async function call(path, status, token, method = 'GET', body, device = false) {
-    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(device ? { 'x-api-key': process.env.API_KEY } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    // IP berbeda per request supaya rate limit tidak mengganggu uji perilaku.
+    // (trust proxy = 1, jadi Express memakai nilai X-Forwarded-For ini.)
+    const forwardedFor = `10.0.0.${++ipCounter}`;
+    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': forwardedFor, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(device ? { 'x-api-key': process.env.API_KEY } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.equal(res.status, status, `${method} ${path}`);
     checks++;
     return res.json();
