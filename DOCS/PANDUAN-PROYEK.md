@@ -179,7 +179,7 @@ Ada 6 endpoint di `server.js`.
 ### 7.5 `POST /api/soil` (dari perangkat)
 
 - Auth: header `x-api-key` (dibandingkan timing-safe).
-- Rate limit: **20 request / menit** per IP. ESP32 mengirim tiap 15-60 detik, jadi 20 memberi margin untuk antrean SPIFFS yang dikirim ulang.
+- Rate limit: **30 request / menit** per IP. ESP32 mengirim tiap 15-60 detik, jadi 30 memberi margin untuk antrean SPIFFS yang dikirim ulang.
 - Body maksimum 8 KB.
 - Field wajib (10): `timestamp, temperature, moisture, nitrogen, phosphorus, potassium, ph, ec, classification, recommendation`.
 - Field opsional: `data_source` (`online` atau `sync`). Tidak dikirim berarti `online` (kompatibilitas alat lama).
@@ -282,7 +282,7 @@ Kunci logis anti-duplikat: (`land_id`, `data_source`, `timestamp` sampai milidet
 | JWT | HS256, 7 hari, `algorithms: ["HS256"]` dikunci saat verify (tidak menerima `none`) |
 | API key perangkat | header `x-api-key`, dibandingkan dengan `crypto.timingSafeEqual`; fail closed bila env kosong |
 | Rate limit login | 10 / 15 menit |
-| Rate limit kirim data | 20 / menit |
+| Rate limit kirim data | 30 / menit |
 | Batas body | 8 KB |
 | Validasi input | tipe, rentang, panjang teks, rentang waktu |
 | Pesan error | generik ke klien; detail Supabase hanya di log server |

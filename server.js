@@ -147,11 +147,11 @@ const safeEqual = (a, b) => {
 };
 
 // Rate limit perangkat: mencegah banjir data bila kunci bocor.
-// ESP32 mengirim tiap 15-60 detik (4-5 req/menit); 20 req/menit memberi margin
+// ESP32 mengirim tiap 15-60 detik (4-5 req/menit); 30 req/menit memberi margin
 // untuk antrean SPIFFS yang dikirim ulang saat koneksi pulih.
 const soilLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 20,
+  limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: "Terlalu banyak permintaan, coba lagi nanti" }
