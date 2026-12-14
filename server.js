@@ -118,13 +118,13 @@ const isPetani = (user) => user?.role === "petani";
 const NUMERIC_FIELDS = ["ph", "temperature", "moisture", "nitrogen", "phosphorus", "potassium", "ec"];
 const REQUIRED_FIELDS = ["timestamp", ...NUMERIC_FIELDS, "classification", "recommendation"];
 const RANGE = {
-  ph: [0, 14],
-  temperature: [-10, 60],
-  moisture: [0, 100],
-  nitrogen: [0, 1000],
-  phosphorus: [0, 1000],
-  potassium: [0, 1000],
-  ec: [0, 1000]
+  ph: [0, 100],
+  temperature: [-10, 360],
+  moisture: [0, 200],
+  nitrogen: [0, 2000],
+  phosphorus: [0, 2000],
+  potassium: [0, 2000],
+  ec: [0, 2000]
 };
 const TEXT_LIMITS = { classification: 32, recommendation: 300 };
 const DATA_SOURCES = ["online", "sync"];
